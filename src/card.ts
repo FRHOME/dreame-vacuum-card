@@ -21,7 +21,7 @@ import { cardStyles, menuStyles } from "./styles";
 import { t as translate, type StringKey } from "./localize";
 import { DOMAIN, displayChanged, entityLabel, firstDevice, floorOf, hasValue, isUsable, listRooms, resolve, RUNNING, type Resolved } from "./entities";
 import { MapLoader } from "./map/loader";
-import { buildImageMap, readCarpets, readFurniture, readObstacles, type Furniture, type ImageMap, type MapModel, type Obstacle } from "./map/model";
+import { buildImageMap, EMPTY_FEATURES, readCarpets, readFurniture, readMapFeatures, readObstacles, type Furniture, type ImageMap, type MapFeatures, type MapModel, type Obstacle } from "./map/model";
 import { worldBox } from "./map/viewport";
 import { MAX_ZONES, roomColor, type RoomInfo } from "./map/map-view";
 import { numberInput, onKey, selectPill } from "./controls";
@@ -50,7 +50,7 @@ export const VERSION = typeof __VERSION__ !== "undefined" ? __VERSION__ : "dev";
 export const CARD_TYPE = "dreame-card";
 export const EDITOR_TYPE = "dreame-card-editor";
 /** Where users report problems, with the bug report form preselected. */
-export const ISSUE_URL = "https://github.com/fabioscarparo/dreame-vacuum-card/issues/new?template=bug_report.yml";
+export const ISSUE_URL = "https://github.com/FRHOME/dreame-vacuum-card/issues/new?template=bug_report.yml";
 
 const HA_COLORS = new Set([
   "primary", "accent", "red", "pink", "purple", "deep-purple", "indigo", "blue", "light-blue", "cyan", "teal", "green",
@@ -129,6 +129,8 @@ export class DreameCard extends LitElement implements SheetHost {
   /** The floor the selection was made on (see floorOf). */
   private _floor?: string;
   private _repeats = 1;
+  private _stainCleaning = false;
+  private _pendingSequence?: { order: number[]; until: number };
   private _sheet?: SheetName;
   private _pending = new Map<string, { value: string; until: number }>();
   private _drafts = new Map<string, { value: number; timer: number }>();
@@ -148,7 +150,7 @@ export class DreameCard extends LitElement implements SheetHost {
   private _pendingExpiryTimer?: ReturnType<typeof setTimeout>;
   /** Photo and details of the obstacle tapped on the map. */
   private _obstaclePop = new Popover(this, "obstacle-pop", 240);
-  private _extrasCache?: { key?: HassEntity; furniture: Furniture[]; carpets: number[][]; obstacles: Obstacle[] };
+  private _extrasCache?: { key?: HassEntity; furniture: Furniture[]; carpets: number[][]; obstacles: Obstacle[]; features: MapFeatures };
   /** Room the order strip last scrolled to, so it scrolls again only when the robot moves on. */
   private _stripRoom?: string;
   /** Sheet shown at the last render, to react when the user switches to another one. */
@@ -193,6 +195,8 @@ export class DreameCard extends LitElement implements SheetHost {
     this._beforeTap = undefined;
     this._floor = undefined;
     this._repeats = 1;
+    this._stainCleaning = false;
+    this._pendingSequence = undefined;
     this._pending.clear();
     if (this._pendingExpiryTimer !== undefined) {
       clearTimeout(this._pendingExpiryTimer);
@@ -534,6 +538,65 @@ export class DreameCard extends LitElement implements SheetHost {
     this._call(DOMAIN, "vacuum_start_shortcut", { entity_id: this.res.vacuum, shortcut_id: id });
   }
 
+  /** True when the integration exposes the cleaning-sequence service. */
+  get canReorderRooms(): boolean {
+    return !!this._hass?.services?.[DOMAIN]?.vacuum_set_cleaning_sequence && !!this.res.vacuum;
+  }
+
+  /** Current room cleaning sequence (optimistic reorder, else robot attribute). */
+  get cleaningOrder(): number[] {
+    if (this._pendingSequence && this._pendingSequence.until > Date.now()) return this._pendingSequence.order;
+    const seq = this.vacuum?.attributes.cleaning_sequence;
+    return Array.isArray(seq) ? seq.map(Number).filter(Number.isFinite) : [];
+  }
+
+  /** Updates the robot's room cleaning sequence in one service call. */
+  setCleaningSequence(sequence: number[]) {
+    if (!this.res.vacuum || !sequence.length) return;
+    this._pendingSequence = { order: [...sequence], until: Date.now() + PENDING_MS };
+    this._schedulePendingExpiry();
+    this.requestUpdate();
+    this._call(DOMAIN, "vacuum_set_cleaning_sequence", { entity_id: this.res.vacuum, cleaning_sequence: sequence });
+  }
+
+  /** True when the integration exposes obstacle ignore toggling. */
+  get canIgnoreObstacle(): boolean {
+    return !!this._hass?.services?.[DOMAIN]?.vacuum_set_obstacle_ignore && !!this.res.vacuum;
+  }
+
+  /** Marks or unmarks an obstacle as ignored so the robot cleans over it or avoids it. */
+  setObstacleIgnore(x: number, y: number, ignored: boolean) {
+    if (!this.res.vacuum) return;
+    this._call(DOMAIN, "vacuum_set_obstacle_ignore", { entity_id: this.res.vacuum, x, y, obstacle_ignored: ignored });
+  }
+
+  /** True when map recovery snapshots can be restored. */
+  get canRestoreMap(): boolean {
+    return !!this._hass?.services?.[DOMAIN]?.vacuum_restore_map && !!this.res.vacuum;
+  }
+
+  /** Restores a map backup snapshot. */
+  restoreMap(mapId: number, recoveryIndex: number) {
+    if (!this.res.vacuum) return;
+    this._call(DOMAIN, "vacuum_restore_map", { entity_id: this.res.vacuum, map_id: mapId, recovery_map_index: recoveryIndex });
+  }
+
+  /** True when temporary map save/discard services exist. */
+  get canManageTempMap(): boolean {
+    const svcs = this._hass?.services?.[DOMAIN];
+    return !!this.res.vacuum && !!(svcs?.vacuum_save_temporary_map && svcs?.vacuum_discard_temporary_map);
+  }
+
+  saveTemporaryMap() {
+    if (!this.res.vacuum) return;
+    this._call(DOMAIN, "vacuum_save_temporary_map", { entity_id: this.res.vacuum });
+  }
+
+  discardTemporaryMap() {
+    if (!this.res.vacuum) return;
+    this._call(DOMAIN, "vacuum_discard_temporary_map", { entity_id: this.res.vacuum });
+  }
+
   /** Date and time in the user's language, 12/24 h preference and time zone. */
   formatDate(ts: number): string {
     const h = this._hass;
@@ -568,11 +631,13 @@ export class DreameCard extends LitElement implements SheetHost {
 
   private _schedulePendingExpiry() {
     if (this._pendingExpiryTimer !== undefined) clearTimeout(this._pendingExpiryTimer);
-    if (!this._pending.size) {
+    const times = [...this._pending.values()].map((p) => p.until);
+    if (this._pendingSequence) times.push(this._pendingSequence.until);
+    if (!times.length) {
       this._pendingExpiryTimer = undefined;
       return;
     }
-    const next = Math.min(...[...this._pending.values()].map((p) => p.until));
+    const next = Math.min(...times);
     this._pendingExpiryTimer = setTimeout(() => {
       this._pendingExpiryTimer = undefined;
       this._dropSettledPending();
@@ -584,6 +649,11 @@ export class DreameCard extends LitElement implements SheetHost {
   private _dropSettledPending() {
     const now = Date.now();
     for (const [id, p] of this._pending) if (p.until <= now || this.st(id)?.state === p.value) this._pending.delete(id);
+    if (this._pendingSequence) {
+      const seq = this.vacuum?.attributes.cleaning_sequence;
+      const matched = Array.isArray(seq) && seq.length === this._pendingSequence.order.length && seq.every((v: unknown, i: number) => Number(v) === this._pendingSequence!.order[i]);
+      if (this._pendingSequence.until <= now || matched) this._pendingSequence = undefined;
+    }
     this._schedulePendingExpiry();
   }
 
@@ -644,6 +714,7 @@ export class DreameCard extends LitElement implements SheetHost {
     this._zones = [];
     this._point = undefined;
     this._beforeTap = undefined;
+    this._stainCleaning = false;
     this.requestUpdate();
   }
 
@@ -697,6 +768,18 @@ export class DreameCard extends LitElement implements SheetHost {
 
   // ---------------------------------------------------------------- primary action
 
+  /** True when the robot supports water stain cleaning and is not in vacuum-only mode. */
+  private _canStainClean(): boolean {
+    const v = this.vacuum;
+    if (!v) return false;
+    const caps: unknown = v.attributes.capabilities;
+    const hasCap = Array.isArray(caps) && (caps.includes("mopping_settings") || caps.includes("self_wash_base"));
+    if (!hasCap) return false;
+    const modeId = this.eid("select.cleaning_mode");
+    const mode = modeId ? (this.value(modeId) ?? this.st(modeId)?.state) : undefined;
+    return mode !== "sweeping";
+  }
+
   /** What the big button does now: pause or resume a job, or start one for the current mode. */
   private _primary(): { label: string; icon: string; run?: () => void } {
     const v = this.vacuum;
@@ -710,13 +793,14 @@ export class DreameCard extends LitElement implements SheetHost {
       return { label: this.t("action.resume"), icon: "mdi:play", run: () => this._call("vacuum", "start", { entity_id }) };
     }
     const repeats = this._repeats;
+    const stain = this._stainCleaning && this._canStainClean() ? { water_stain_cleaning: true } : {};
     switch (this.mode) {
       case "rooms": {
         const n = this._selected.length;
         return {
           label: n === 1 ? this.t("action.clean_room") : n ? this.t("action.clean_rooms", { n }) : this.t("action.start"),
           icon: "mdi:play",
-          run: n ? () => this._call(DOMAIN, "vacuum_clean_segment", { entity_id, segments: this._selected, repeats }) : undefined,
+          run: n ? () => this._call(DOMAIN, "vacuum_clean_segment", { entity_id, segments: this._selected, repeats, ...stain }) : undefined,
         };
       }
       case "zone": {
@@ -724,14 +808,14 @@ export class DreameCard extends LitElement implements SheetHost {
         return {
           label: n === 1 ? this.t("action.clean_zone") : n ? this.t("action.clean_zones", { n }) : this.t("action.start"),
           icon: "mdi:play",
-          run: n ? () => this._call(DOMAIN, "vacuum_clean_zone", { entity_id, zone: this._zones, repeats }) : undefined,
+          run: n ? () => this._call(DOMAIN, "vacuum_clean_zone", { entity_id, zone: this._zones, repeats, ...stain }) : undefined,
         };
       }
       case "spot":
         return {
           label: this.t("action.clean_spot"),
           icon: "mdi:play",
-          run: this._point ? () => this._call(DOMAIN, "vacuum_clean_spot", { entity_id, points: [this._point], repeats }) : undefined,
+          run: this._point ? () => this._call(DOMAIN, "vacuum_clean_spot", { entity_id, points: [this._point], repeats, ...stain }) : undefined,
         };
       case "goto":
         return {
@@ -768,6 +852,7 @@ export class DreameCard extends LitElement implements SheetHost {
           ${this._hidden("status") ? nothing : this._status()}
           ${this._hidden("map") ? nothing : this._map()}
           ${this._hidden("modes") ? nothing : this._modesBar()}
+          ${this._hidden("shortcuts") ? nothing : this._shortcutsBar()}
           ${this._hidden("quick") ? nothing : this._quick()}
           ${this._hidden("actions") ? nothing : this._actions()}
           ${this._hidden("menu") ? nothing : this._menu()}
@@ -895,14 +980,20 @@ export class DreameCard extends LitElement implements SheetHost {
       chip("sensor.cleaning_time", "mdi:timer-outline");
       if (v.state === "cleaning") chip("sensor.current_room", "mdi:map-marker-outline");
     }
+    let drainageShown = false;
     for (const [key, icon] of [
       ["sensor.self_wash_base_status", "mdi:water-sync"],
       ["sensor.auto_empty_status", "mdi:delete-empty-outline"],
       ["sensor.drainage_status", "mdi:water-pump"],
+      ["sensor.station_drainage_status", "mdi:water-pump"],
       ["sensor.dust_bag_drying_status", "mdi:sack"],
     ] as const) {
+      if (key === "sensor.station_drainage_status" && drainageShown) continue;
       const st = this.st(this.eid(key));
-      if (hasValue(st) && !IDLE.has(st.state)) chip(key, icon);
+      if (hasValue(st) && !IDLE.has(st.state)) {
+        chip(key, icon);
+        if (key === "sensor.drainage_status") drainageShown = true;
+      }
     }
     const drying = this.st(this.eid("sensor.drying_progress"));
     if (hasValue(drying) && Number(drying.state) > 0) {
@@ -959,6 +1050,7 @@ export class DreameCard extends LitElement implements SheetHost {
             .furniture=${cfg.show_furniture === false ? NONE : extras.furniture}
             .carpets=${cfg.show_furniture === false ? NONE : extras.carpets}
             .obstacles=${cfg.show_obstacles === false ? NONE : extras.obstacles}
+            .features=${cfg.show_restrictions === false ? EMPTY_FEATURES : extras.features}
             @obstacle-tap=${(e: CustomEvent) => this._obstaclePop.open(e.detail.id, e.detail.anchor, e.detail.keyboard)}
             .labels=${{
               zoomIn: this.t("map.zoom_in"),
@@ -995,13 +1087,13 @@ export class DreameCard extends LitElement implements SheetHost {
    */
   private _cleaningOrder(): RoomInfo[] {
     const rooms = this.rooms.filter((r) => !r.hidden);
-    const order = (r: RoomInfo) => Number(this.value(this.roomEntity(r.id, "select.order") ?? ""));
-    if (rooms.every((r) => Number.isFinite(order(r)))) return [...rooms].sort((a, b) => order(a) - order(b));
-    const seq = this.vacuum?.attributes.cleaning_sequence;
-    if (Array.isArray(seq) && seq.length) {
-      const pos = new Map(seq.map((id: unknown, i: number) => [Number(id), i]));
+    const seq = this.cleaningOrder;
+    if (seq.length) {
+      const pos = new Map(seq.map((id, i) => [id, i]));
       return [...rooms].sort((a, b) => (pos.get(a.id) ?? 99) - (pos.get(b.id) ?? 99));
     }
+    const order = (r: RoomInfo) => Number(this.value(this.roomEntity(r.id, "select.order") ?? ""));
+    if (rooms.every((r) => Number.isFinite(order(r)))) return [...rooms].sort((a, b) => order(a) - order(b));
     return rooms;
   }
 
@@ -1070,17 +1162,23 @@ export class DreameCard extends LitElement implements SheetHost {
     this._openSheet("rooms");
   }
 
-  /** Furniture, carpets and obstacles from the map camera, rebuilt only when the camera's state changes. */
+  /** Furniture, carpets, obstacles and Gen5 map features from the map camera, rebuilt only when the camera's state changes. */
   private _mapExtras() {
     const cam = this.mapCamera;
     if (!this._extrasCache || this._extrasCache.key !== cam) {
       const attrs = cam?.attributes;
-      this._extrasCache = { key: cam, furniture: readFurniture(attrs), carpets: readCarpets(attrs), obstacles: readObstacles(attrs) };
+      this._extrasCache = {
+        key: cam,
+        furniture: readFurniture(attrs),
+        carpets: readCarpets(attrs),
+        obstacles: readObstacles(attrs),
+        features: readMapFeatures(attrs),
+      };
     }
     return this._extrasCache;
   }
 
-  /** Panel of the obstacle tapped on the map: its photo, type, room and how sure the robot was. */
+  /** Panel of the obstacle tapped on the map: its photo, type, room, confidence and ignore toggle. */
   private _obstaclePanel() {
     const o = this._mapExtras().obstacles.find((x) => x.id === this._obstaclePop.key);
     const content = o
@@ -1091,6 +1189,15 @@ export class DreameCard extends LitElement implements SheetHost {
             <strong>${o.type ?? this.t("obstacle.unknown")}</strong>
             <span class="muted">${[o.room, o.possibility !== undefined ? this.t("obstacle.confidence", { n: o.possibility }) : ""].filter(Boolean).join(" · ")}</span>
             ${o.ignored ? html`<span class="muted">${this.t("obstacle.ignored")}</span>` : nothing}
+            ${this.canIgnoreObstacle
+              ? html`<button class="text-button obstacle-action" @click=${() => {
+                  this.setObstacleIgnore(o.x, o.y, !o.ignored);
+                  this._obstaclePop.close();
+                }}>
+                  <ha-icon icon=${o.ignored ? "mdi:eye-outline" : "mdi:eye-off-outline"}></ha-icon>
+                  <span>${this.t(o.ignored ? "obstacle.unignore" : "obstacle.ignore")}</span>
+                </button>`
+              : nothing}
           </div>`
       : nothing;
     return this._obstaclePop.render(content, "dialog", o?.type ?? this.t("obstacle.unknown"));
@@ -1148,6 +1255,7 @@ export class DreameCard extends LitElement implements SheetHost {
     const floor = this._floorChip();
     if (!targeted && !hasSelection && floor === nothing) return nothing;
     const passes = `${this.t("action.passes")} ×${this._repeats}`;
+    const stainAvailable = targeted && this._canStainClean();
     return html`<div class=${cls}>
       ${floor}
       ${targeted
@@ -1155,11 +1263,29 @@ export class DreameCard extends LitElement implements SheetHost {
             <ha-icon icon="mdi:repeat"></ha-icon><span>×${this._repeats}</span>
           </button>`
         : nothing}
+      ${stainAvailable
+        ? html`<button class="chip" aria-pressed=${this._stainCleaning ? "true" : "false"} aria-label=${this.t("action.stain_cleaning")} title=${this.t("action.stain_cleaning")}
+            @click=${() => { this._stainCleaning = !this._stainCleaning; this.requestUpdate(); }}>
+            <ha-icon icon="mdi:water-check-outline"></ha-icon><span>${this.t("action.stain_cleaning")}</span>
+          </button>`
+        : nothing}
       ${hasSelection
         ? html`<button class="chip" aria-label=${this.t("action.clear")} title=${this.t("action.clear")} @click=${() => this._clearSelection()}>
             <ha-icon icon="mdi:close-circle-outline"></ha-icon><span>${this.t("action.clear")}</span>
           </button>`
         : nothing}
+    </div>`;
+  }
+
+  /** Saved robot shortcuts right on the card for one-tap launch. */
+  private _shortcutsBar() {
+    const shortcuts = Object.values((this.vacuum?.attributes.shortcuts ?? {}) as Record<string, { id: number; name: string; running?: boolean }>);
+    if (!shortcuts.length) return nothing;
+    return html`<div class="shortcuts-strip" role="group" aria-label=${this.t("group.shortcuts")} @wheel=${wheelToHorizontal} @scroll=${onStripScroll}
+      @pointerdown=${onStripPointerDown} @pointermove=${onStripPointerMove} @pointerup=${onStripPointerUp} @pointercancel=${onStripPointerUp}>
+      ${shortcuts.map((s) => html`<button class="chip ${s.running ? "active" : ""}" @click=${() => this.startShortcut(s.id)}>
+        <ha-icon icon="mdi:play-circle-outline"></ha-icon><span>${s.name}</span>
+      </button>`)}
     </div>`;
   }
 
@@ -1275,7 +1401,7 @@ export class DreameCard extends LitElement implements SheetHost {
     this._measureScreen();
     this._scrollStripToCurrent();
     this._onSheetSwitched();
-    this.renderRoot.querySelectorAll(".map-rooms").forEach(updateFade);
+    this.renderRoot.querySelectorAll(".map-rooms, .shortcuts-strip").forEach(updateFade);
     const dialog = this.renderRoot.querySelector("dialog");
     if (dialog) {
       if (this._sheet && !dialog.open) dialog.showModal();

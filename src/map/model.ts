@@ -511,6 +511,61 @@ export function readCarpets(attrs: Record<string, any> | undefined): number[][] 
   return [...readAreas(attrs?.carpets), ...detected];
 }
 
+/** A threshold, ramp or curtain from camera.*_map, as a 2-point line or 4-corner polygon in mm. */
+export interface MapFeature {
+  kind: "line" | "area";
+  points: number[];
+}
+
+export interface MapFeatures {
+  passableThresholds: MapFeature[];
+  impassableThresholds: MapFeature[];
+  ramps: MapFeature[];
+  curtains: MapFeature[];
+}
+
+export const EMPTY_FEATURES: MapFeatures = {
+  passableThresholds: [],
+  impassableThresholds: [],
+  ramps: [],
+  curtains: [],
+};
+
+/** Parses map features (thresholds, ramps, curtains) encoded as 4-corner areas or 2-point lines in mm. */
+function readFeatureList(value: unknown): MapFeature[] {
+  const list = Array.isArray(value) ? value : [];
+  const out: MapFeature[] = [];
+  for (const item of list) {
+    if (!item || typeof item !== "object") continue;
+    if (Array.isArray(item)) {
+      const nums = item.map(num);
+      if (nums.length >= 8 && nums.slice(0, 8).every(Number.isFinite)) out.push({ kind: "area", points: nums.slice(0, 8) });
+      else if (nums.length >= 4 && nums.slice(0, 4).every(Number.isFinite)) out.push({ kind: "line", points: nums.slice(0, 4) });
+      continue;
+    }
+    const f = item as Record<string, unknown>;
+    const area = [f.x0, f.y0, f.x1, f.y1, f.x2, f.y2, f.x3, f.y3].map(num);
+    if (area.every(Number.isFinite)) {
+      out.push({ kind: "area", points: area });
+      continue;
+    }
+    const line = [f.x0, f.y0, f.x1, f.y1].map(num);
+    if (line.every(Number.isFinite)) out.push({ kind: "line", points: line });
+  }
+  return out;
+}
+
+/** Thresholds, ramps and curtains from the map camera's attributes. */
+export function readMapFeatures(attrs: Record<string, any> | undefined): MapFeatures {
+  if (!attrs) return EMPTY_FEATURES;
+  return {
+    passableThresholds: readFeatureList(attrs.passable_thresholds),
+    impassableThresholds: readFeatureList(attrs.impassable_thresholds),
+    ramps: readFeatureList(attrs.ramps),
+    curtains: readFeatureList(attrs.curtains),
+  };
+}
+
 /** Obstacles from the map camera's `obstacles`, each with its photo from `obstacle_picture` ("<id>: ..." -> URL). */
 export function readObstacles(attrs: Record<string, any> | undefined): Obstacle[] {
   const items = attrs?.obstacles && typeof attrs.obstacles === "object" ? Object.entries(attrs.obstacles as Record<string, any>) : [];

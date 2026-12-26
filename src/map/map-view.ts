@@ -16,7 +16,7 @@
 // The parent owns the selection and passes it back as properties.
 
 import { LitElement, html, svg, css, nothing, type PropertyValues } from "lit";
-import { contentToMm, mmToContent, pathSvgD, rectCorners, roomAt, zoneAt, zoneFromContent, zoneFromCorners, zoneToContent, type Furniture, type MapModel, type Obstacle, type Vec } from "./model";
+import { contentToMm, EMPTY_FEATURES, mmToContent, pathSvgD, rectCorners, roomAt, zoneAt, zoneFromContent, zoneFromCorners, zoneToContent, type Furniture, type MapFeature, type MapFeatures, type MapModel, type Obstacle, type Vec } from "./model";
 import { clampView, fitView, panBy, resizeView, rotate, scaleOf, toScreen, toWorld, worldBox, zoomAt, type View } from "./viewport";
 import type { Mode, Point, Zone } from "../types";
 
@@ -84,6 +84,7 @@ export class DreameCardMap extends LitElement {
     furniture: { attribute: false },
     carpets: { attribute: false },
     obstacles: { attribute: false },
+    features: { attribute: false },
     labels: { attribute: false },
     _view: { state: true },
     _draft: { state: true },
@@ -108,6 +109,8 @@ export class DreameCardMap extends LitElement {
   declare carpets: number[][];
   /** Obstacle markers (mm); empty to hide them. */
   declare obstacles: Obstacle[];
+  /** Thresholds, ramps and curtains (mm). */
+  declare features: MapFeatures;
   declare labels: { zoomIn: string; zoomOut: string; fit: string; deleteZone: string; editZone: string };
   declare _view?: View;
   declare _draft?: [Vec, Vec];
@@ -135,6 +138,7 @@ export class DreameCardMap extends LitElement {
     this.furniture = [];
     this.carpets = [];
     this.obstacles = [];
+    this.features = EMPTY_FEATURES;
     this.labels = { zoomIn: "+", zoomOut: "-", fit: "Fit", deleteZone: "x", editZone: "Zone" };
     this._size = [0, 0];
     // On the host, so drags that start on the SVG or on a zone handle (both capture the pointer) end up here
@@ -588,6 +592,37 @@ export class DreameCardMap extends LitElement {
       stroke-width: 2.5;
       stroke-linecap: round;
     }
+    .threshold-passable {
+      fill: var(--success-color, #43a047);
+      fill-opacity: 0.14;
+      stroke: var(--success-color, #43a047);
+      stroke-width: 2.5;
+      stroke-dasharray: 4 3;
+      stroke-linecap: round;
+    }
+    .threshold-impassable {
+      fill: var(--warning-color, #ffa600);
+      fill-opacity: 0.16;
+      stroke: var(--warning-color, #ffa600);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+    }
+    .ramp {
+      fill: var(--info-color, #039be5);
+      fill-opacity: 0.18;
+      stroke: var(--info-color, #039be5);
+      stroke-width: 1.5;
+      stroke-dasharray: 3 2;
+      stroke-linecap: round;
+    }
+    .curtain {
+      fill: var(--purple-color, #9c27b0);
+      fill-opacity: 0.12;
+      stroke: var(--purple-color, #9c27b0);
+      stroke-width: 2;
+      stroke-dasharray: 2 3;
+      stroke-linecap: round;
+    }
     .active-zone {
       fill: var(--map-accent);
       fill-opacity: 0.12;
@@ -817,7 +852,11 @@ export class DreameCardMap extends LitElement {
         ? svg`
           ${m.noGo.map((p) => svg`<polygon class="nogo" vector-effect="non-scaling-stroke" points=${poly(p)}></polygon>`)}
           ${m.noMop.map((p) => svg`<polygon class="nomop" vector-effect="non-scaling-stroke" points=${poly(p)}></polygon>`)}
-          ${m.virtualWalls.map((p) => svg`<line class="vwall" vector-effect="non-scaling-stroke" x1=${p[0]} y1=${p[1]} x2=${p[2]} y2=${p[3]}></line>`)}`
+          ${m.virtualWalls.map((p) => svg`<line class="vwall" vector-effect="non-scaling-stroke" x1=${p[0]} y1=${p[1]} x2=${p[2]} y2=${p[3]}></line>`)}
+          ${this._featureLayer(m, this.features.ramps, "ramp")}
+          ${this._featureLayer(m, this.features.passableThresholds, "threshold-passable")}
+          ${this._featureLayer(m, this.features.impassableThresholds, "threshold-impassable")}
+          ${this._featureLayer(m, this.features.curtains, "curtain")}`
         : nothing}
       ${m.activeZones.map((p) => svg`<polygon class="active-zone" vector-effect="non-scaling-stroke" points=${poly(p)}></polygon>`)}
       ${this.showPath && m.paths.length ? this._path(m.paths) : nothing}
@@ -830,6 +869,21 @@ export class DreameCardMap extends LitElement {
   private _path(paths: number[][]) {
     const d = pathSvgD(paths);
     return d ? svg`<path class="path" vector-effect="non-scaling-stroke" d=${d}></path>` : nothing;
+  }
+
+  /** Renders mm-based map features (thresholds, ramps, curtains) as SVG polygons or lines. */
+  private _featureLayer(m: MapModel, list: MapFeature[], cls: string) {
+    if (!list.length) return nothing;
+    return list.map((f) => {
+      if (f.kind === "area") {
+        const pts: number[] = [];
+        for (let i = 0; i + 1 < f.points.length; i += 2) pts.push(...mmToContent(m, f.points[i], f.points[i + 1]));
+        return svg`<polygon class=${cls} vector-effect="non-scaling-stroke" points=${pts.join(" ")}></polygon>`;
+      }
+      const [x1, y1] = mmToContent(m, f.points[0], f.points[1]);
+      const [x2, y2] = mmToContent(m, f.points[2], f.points[3]);
+      return svg`<line class=${cls} vector-effect="non-scaling-stroke" x1=${x1} y1=${y1} x2=${x2} y2=${y2}></line>`;
+    });
   }
 
   /** Carpets and furniture, under the path and the robot. */

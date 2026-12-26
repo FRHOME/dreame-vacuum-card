@@ -27,11 +27,12 @@ export const FEATURE_STATION = "dreame-card-station-feature";
 export const FEATURE_SETTING_EDITOR = "dreame-card-setting-feature-editor";
 export const FEATURE_STATION_EDITOR = "dreame-card-station-feature-editor";
 
-/** Settings the setting feature can show: select keys without the domain. */
+/** Settings the setting feature can show: select or number keys without the domain. */
 export const SETTING_KEYS = [
-  "cleaning_mode", "suction_level", "cleangenius", "cleaning_route", "water_volume", "mop_pad_humidity", "mop_pressure",
-  "water_temperature", "washing_mode", "drying_time", "auto_empty_mode", "self_clean_frequency", "carpet_cleaning",
-  "selected_map",
+  "cleaning_mode", "suction_level", "cleangenius", "cleangenius_mode", "cleaning_route", "wetness_level",
+  "water_volume", "mop_pad_humidity", "mop_pressure", "mop_extend_frequency",
+  "water_temperature", "washing_mode", "drying_time", "auto_empty_mode", "self_clean_frequency",
+  "auto_recleaning", "auto_rewashing", "carpet_cleaning", "selected_map",
 ];
 
 interface FeatureConfig {
@@ -319,9 +320,12 @@ export class DreameRoomsFeature extends DreameFeature {
   ];
 }
 
-/** One cleaning setting as a select row, with the option menu of the card. */
+/** One cleaning setting as a select row (or slider row for number settings like wetness_level). */
 export class DreameSettingFeature extends DreameFeature {
+  static properties = { ...DreameFeature.properties, _draft: { state: true } };
+  declare _draft?: number;
   private _menu = new Popover(this, "select-menu");
+  private _draftTimer?: number;
 
   static getStubConfig() {
     return { type: `custom:${FEATURE_SETTING}`, setting: "cleaning_mode" };
@@ -331,9 +335,24 @@ export class DreameSettingFeature extends DreameFeature {
     return document.createElement(FEATURE_SETTING_EDITOR);
   }
 
-  /** The select entity of the configured setting. */
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    window.clearTimeout(this._draftTimer);
+  }
+
+  /** The select or number entity of the configured setting. */
   private get entity(): HassEntity | undefined {
-    return this.st(this.eid(`select.${this._config?.setting || "cleaning_mode"}`));
+    const key = this._config?.setting || "cleaning_mode";
+    return this.st(this.eid(`select.${key}`)) ?? this.st(this.eid(`number.${key}`));
+  }
+
+  private setNumber(st: HassEntity, value: number) {
+    this._draft = value;
+    window.clearTimeout(this._draftTimer);
+    this._draftTimer = window.setTimeout(() => {
+      this._draft = undefined;
+      this.call("number", "set_value", { entity_id: st.entity_id, value });
+    }, 500);
   }
 
   render() {
@@ -341,6 +360,21 @@ export class DreameSettingFeature extends DreameFeature {
     // The current mode doesn't use this setting (or the robot lacks it): nothing to show
     if (!isUsable(st)) return nothing;
     const name = entityLabel(st, this.res.deviceName);
+    if (st.entity_id.startsWith("number.")) {
+      const min = Number.isFinite(Number(st.attributes.min)) ? Number(st.attributes.min) : 0;
+      const max = Number.isFinite(Number(st.attributes.max)) ? Number(st.attributes.max) : 100;
+      const step = Number.isFinite(Number(st.attributes.step)) && Number(st.attributes.step) > 0 ? Number(st.attributes.step) : 1;
+      const raw = this._draft ?? Number(st.state);
+      const val = Number.isFinite(raw) ? Math.min(max, Math.max(min, raw)) : min;
+      const unit = st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : "";
+      return html`<div class="select tinted number-row">
+        <ha-state-icon .hass=${this.hass} .stateObj=${st}></ha-state-icon>
+        <span class="name">${name}</span>
+        <input class="tile-slider" type="range" min=${min} max=${max} step=${step} .value=${String(val)} aria-label=${name}
+          @input=${(e: Event) => this.setNumber(st, Number((e.target as HTMLInputElement).value))} />
+        <span class="value">${val}${unit}</span>
+      </div>`;
+    }
     const options: string[] = st.attributes.options ?? [];
     // The robot keeps its map (floor) until the run ends
     const locked = this._config?.setting === "selected_map" && RUNNING.has(this.st(this.res.vacuum)?.state ?? "");
@@ -420,6 +454,16 @@ export class DreameSettingFeature extends DreameFeature {
         height: 100%;
         opacity: 0;
         font-size: 16px;
+        cursor: pointer;
+      }
+      .number-row {
+        padding-right: 12px;
+      }
+      .tile-slider {
+        flex: 1 1 80px;
+        min-width: 60px;
+        margin: 0;
+        accent-color: var(--accent);
         cursor: pointer;
       }
     `,

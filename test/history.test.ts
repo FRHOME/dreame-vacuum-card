@@ -2,7 +2,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { historyRunsFromAttributes, runPicture } from "../src/sheets";
+import { historyRunsFromAttributes, recoveryMapsFromAttributes, runPicture } from "../src/sheets";
 
 test("keeps only valid cleaning history runs with positive timestamps", () => {
   const runs = historyRunsFromAttributes({
@@ -33,4 +33,21 @@ test("each run gets the picture of its own start time, whatever the position", (
   assert.equal(runPicture(pictures, 1797667200.4), url(3, 1797667200));
   assert.equal(runPicture(pictures, 1797000000), undefined);
   assert.equal(runPicture({}, 1797667200), undefined);
+});
+
+test("recoveryMapsFromAttributes extracts backup snapshots with valid indices", () => {
+  const snaps = recoveryMapsFromAttributes({
+    "12/25/26 12:20:45: Map2 (Edited)": "/api/camera_recovery_map_proxy/camera.robot_map?token=t&index=2&v=1798197645",
+    "12/24/26 20:16:40: Map1 (Original)": "/api/camera_recovery_map_proxy/camera.robot_map?token=t&index=1&v=1798139800",
+    "Invalid": "/api/camera_recovery_map_proxy/camera.robot_map?token=t",
+    "   ": "/api/camera_recovery_map_proxy/camera.robot_map?index=3",
+  });
+  assert.equal(snaps.length, 2);
+  assert.deepEqual(snaps[0], {
+    label: "12/25/26 12:20:45: Map2 (Edited)",
+    index: 2,
+    url: "/api/camera_recovery_map_proxy/camera.robot_map?token=t&index=2&v=1798197645",
+  });
+  assert.equal(snaps[1].index, 1);
+  assert.deepEqual(recoveryMapsFromAttributes(undefined), []);
 });

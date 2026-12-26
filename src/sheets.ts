@@ -42,6 +42,19 @@ export interface SheetHost extends Host {
   toggleExpanded(key: string): void;
   startShortcut(id: number): void;
   formatDate(ts: number): string;
+  /** Cleaning sequence reordering via dreame_vacuum.vacuum_set_cleaning_sequence. */
+  canReorderRooms: boolean;
+  cleaningOrder: number[];
+  setCleaningSequence(sequence: number[]): void;
+  /** Obstacle ignore toggle via dreame_vacuum.vacuum_set_obstacle_ignore. */
+  canIgnoreObstacle: boolean;
+  setObstacleIgnore(x: number, y: number, ignored: boolean): void;
+  /** Map recovery and temporary map management. */
+  canRestoreMap: boolean;
+  restoreMap(mapId: number, recoveryIndex: number): void;
+  canManageTempMap: boolean;
+  saveTemporaryMap(): void;
+  discardTemporaryMap(): void;
   /** Remote control: the direction held now, and whether it goes fast. */
   remoteDir?: RemoteDir;
   remoteFast: boolean;
@@ -77,8 +90,12 @@ export const QUICK = [
 const CLEANING_GROUPS: Group[] = [
   ["group.mode", ["select.cleangenius", "select.cleangenius_mode", "select.cleaning_mode", "switch.customized_cleaning"]],
   ["group.suction", ["select.suction_level", "switch.max_suction_power", "switch.large_particles_boost"]],
-  ["group.mopping", ["number.wetness_level", "select.water_volume", "select.mop_pad_humidity", "select.mop_pressure", "switch.mopping_with_detergent", "switch.mop_extend", "select.mop_extend_frequency", "switch.side_reach", "switch.floor_direction_cleaning"]],
-  ["group.route", ["select.cleaning_route", "select.auto_recleaning", "select.low_lying_area_frequency", "switch.dynamic_obstacle_cleaning"]],
+  ["group.mopping", [
+    "number.wetness_level", "select.water_volume", "select.mop_pad_humidity", "select.mop_pressure",
+    "switch.mopping_with_detergent", "switch.mop_extend", "select.mop_extend_frequency",
+    "switch.gap_cleaning_extension", "switch.mopping_under_furnitures", "switch.side_reach", "switch.floor_direction_cleaning",
+  ]],
+  ["group.route", ["select.cleaning_route", "select.auto_recleaning", "button.start_recleaning", "select.low_lying_area_frequency", "switch.dynamic_obstacle_cleaning"]],
   ["group.carpets", ["select.carpet_cleaning", "switch.carpet_boost", "switch.intensive_carpet_cleaning", "switch.clean_carpets_first", "switch.lift_chassis_on_carpet", "switch.side_brush_carpet_rotate"]],
 ];
 
@@ -111,7 +128,11 @@ export const STATION_ACTIONS = [
 ];
 
 const STATION_GROUPS: Group[] = [
-  ["group.mop_washing", ["switch.self_clean", "select.self_clean_frequency", "number.self_clean_area", "number.self_clean_time", "select.washing_mode", "select.water_temperature", "switch.smart_mop_washing", "switch.mop_washing_with_detergent", "select.auto_rewashing"]],
+  ["group.mop_washing", [
+    "switch.self_clean", "select.self_clean_frequency", "number.self_clean_area", "number.self_clean_time",
+    "select.washing_mode", "select.water_temperature", "switch.smart_mop_washing",
+    "switch.mop_washing_with_detergent", "switch.auto_add_detergent", "select.auto_rewashing",
+  ]],
   ["group.drying", ["switch.auto_drying", "select.drying_time", "switch.silent_drying"]],
   ["group.emptying", ["select.auto_empty_mode", "switch.dust_bag_drying", "switch.auto_water_refilling"]],
 ];
@@ -132,8 +153,8 @@ const SETTINGS_GROUPS: Group[] = [
     "number.volume", "switch.voice_assistant", "switch.disable_voice_wake_up", "select.voice_assistant_language",
     "switch.streaming_voice_prompt", "select.streaming_voice_prompt", "switch.minimal_voice_prompts", "switch.ring_light_always_on",
   ]],
-  ["group.map", ["select.selected_map", "select.map_rotation", "switch.multi_floor_map", "button.start_fast_mapping", "button.start_mapping", "button.backup_saved_map", "button.reload_shortcuts"]],
-  ["group.system", ["switch.child_lock", "switch.human_follow", "switch.lds_state", "button.clear_warning"]],
+  ["group.map", ["select.selected_map", "select.map_rotation", "switch.multi_floor_map", "sensor.relocation_status", "sensor.mapping_time", "button.start_fast_mapping", "button.start_mapping", "button.backup_saved_map", "button.reload_shortcuts"]],
+  ["group.system", ["switch.child_lock", "switch.human_follow", "switch.lds_state", "sensor.task_type", "sensor.stream_status", "button.clear_warning"]],
 ];
 
 const TOTALS = ["sensor.total_cleaned_area", "sensor.total_cleaning_time", "sensor.cleaning_count", "sensor.first_cleaning_date", "sensor.cleaning_history", "sensor.cruising_history"];
@@ -147,7 +168,7 @@ export const CARD_KEYS = [
   "sensor.status", "sensor.state", "sensor.task_status", "sensor.battery_level", "sensor.charging_status",
   "binary_sensor.charging_state", "sensor.error", "binary_sensor.problem", "binary_sensor.maintenance",
   "sensor.cleaned_area", "sensor.cleaning_time", "sensor.cleaning_progress", "sensor.current_room",
-  "sensor.drying_progress", "sensor.drying_left",
+  "sensor.drying_progress", "sensor.drying_left", "sensor.firmware_version",
 ];
 
 /** Every key a sheet or the card shows on purpose; the rest goes to Other or Diagnostics. */
@@ -203,12 +224,28 @@ export function cleaningSheet(host: SheetHost) {
   `;
 }
 
-/** Rooms in cleaning order, each with its own settings. */
+/** Rooms in cleaning order, each with its own settings and quick reorder controls. */
 export function roomsSheet(host: SheetHost) {
   const customized = host.value(host.eid("switch.customized_cleaning") ?? "") === "on";
-  const order = (r: RoomInfo) => Number(host.value(host.roomEntity(r.id, "select.order") ?? "") ?? NaN);
-  const rooms = [...host.rooms].sort((a, b) => (order(a) || 99) - (order(b) || 99) || a.id - b.id);
+  const seqPos = new Map(host.cleaningOrder.map((id, i) => [id, i + 1]));
+  const orderOf = (r: RoomInfo) => {
+    const pos = seqPos.get(r.id);
+    if (pos !== undefined) return pos;
+    const fromEntity = Number(host.value(host.roomEntity(r.id, "select.order") ?? "") ?? NaN);
+    return Number.isFinite(fromEntity) && fromEntity > 0 ? fromEntity : NaN;
+  };
+  const rooms = [...host.rooms].sort((a, b) => (orderOf(a) || 99) - (orderOf(b) || 99) || a.id - b.id);
   if (!rooms.length) return html`<p class="empty">${host.t("rooms.none")}</p>`;
+  const visible = rooms.filter((r) => !r.hidden);
+  const canReorder = host.canReorderRooms && visible.length >= 2;
+  const move = (id: number, delta: -1 | 1) => {
+    const ids = visible.map((r) => r.id);
+    const idx = ids.indexOf(id);
+    const target = idx + delta;
+    if (idx < 0 || target < 0 || target >= ids.length) return;
+    [ids[idx], ids[target]] = [ids[target], ids[idx]];
+    host.setCleaningSequence(ids);
+  };
   return html`
     <div class="group-rows">${row(host, host.eid("switch.customized_cleaning"))}</div>
     ${customized ? nothing : html`<p class="note">${host.t("rooms.customize_off")}</p>`}
@@ -217,12 +254,21 @@ export function roomsSheet(host: SheetHost) {
         const keys = customized ? [...ROOM_ALWAYS, ...ROOM_CUSTOM] : ROOM_ALWAYS;
         const key = `room-${room.id}`;
         const open = host.expanded.has(key);
-        const n = order(room);
+        const n = orderOf(room);
+        const vIdx = visible.findIndex((r) => r.id === room.id);
         return html`<div class="room-card ${open ? "open" : ""}">
           <div class="room-head" role="button" tabindex="0" aria-expanded=${open ? "true" : "false"}
             @click=${() => host.toggleExpanded(key)} @keydown=${onKey(() => host.toggleExpanded(key))}>
             <span class="room-dot" style="--room-color:${roomColor(room.id)}"><ha-icon icon=${room.icon || "mdi:home-outline"}></ha-icon></span>
             <span class="room-name">${room.name}${room.hidden ? html` <span class="muted">(${host.t("rooms.hidden")})</span>` : nothing}</span>
+            ${canReorder && !room.hidden
+              ? html`<div class="room-order-btns" @click=${(e: Event) => e.stopPropagation()} @keydown=${(e: Event) => e.stopPropagation()}>
+                  <button class="order-move" ?disabled=${vIdx <= 0} aria-label=${host.t("rooms.move_up")} title=${host.t("rooms.move_up")}
+                    @click=${() => move(room.id, -1)}><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+                  <button class="order-move" ?disabled=${vIdx < 0 || vIdx >= visible.length - 1} aria-label=${host.t("rooms.move_down")} title=${host.t("rooms.move_down")}
+                    @click=${() => move(room.id, 1)}><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+                </div>`
+              : nothing}
             ${Number.isFinite(n) ? html`<span class="order-badge" title=${host.t("rooms.order")}>${n}</span>` : nothing}
             <ha-icon class="chevron" icon="mdi:chevron-down"></ha-icon>
           </div>
@@ -380,7 +426,26 @@ export function maintenanceSheet(host: SheetHost) {
   `;
 }
 
-/** Robot settings by topic, then everything else the robot exposes. */
+export interface RecoveryMapEntry {
+  label: string;
+  index: number;
+  url: string;
+}
+
+/** Recovery map snapshots from `camera.*_map` attribute `recovery_map_picture` (label -> URL with &index=N). */
+export function recoveryMapsFromAttributes(pictures: unknown): RecoveryMapEntry[] {
+  if (!pictures || typeof pictures !== "object" || Array.isArray(pictures)) return [];
+  const entries: RecoveryMapEntry[] = [];
+  for (const [label, url] of Object.entries(pictures as Record<string, unknown>)) {
+    if (!label.trim() || typeof url !== "string" || !url) continue;
+    const m = /[?&]index=(\d+)/.exec(url);
+    const index = m ? Number(m[1]) : NaN;
+    if (Number.isFinite(index) && index > 0) entries.push({ label: label.trim(), index, url });
+  }
+  return entries;
+}
+
+/** Robot settings by topic, then map recovery backups and everything else the robot exposes. */
 export function settingsSheet(host: SheetHost) {
   const extraControls: string[] = [];
   const extraSensors: string[] = [];
@@ -393,8 +458,53 @@ export function settingsSheet(host: SheetHost) {
     } else extraControls.push(id);
   }
   const schedule = (host.vacuum?.attributes.schedule ?? []) as Array<{ id: number; enabled: boolean; time: string; repeats: string }>;
+  const hasTempMap = !!host.vacuum?.attributes.has_temporary_map && host.canManageTempMap;
+  const recoveries = recoveryMapsFromAttributes(host.mapCamera?.attributes.recovery_map_picture);
+  const currentMapId = Number(host.vacuum?.attributes.selected_map_id ?? host.mapCamera?.attributes.saved_map_id);
+  const canRestore = host.canRestoreMap && Number.isFinite(currentMapId) && currentMapId > 0;
   return html`
+    ${hasTempMap
+      ? html`<div class="alert info">
+          <ha-icon icon="mdi:map-clock-outline"></ha-icon>
+          <div class="alert-text"><div class="alert-title">${host.t("map.temporary")}</div></div>
+          <div class="confirm">
+            <button class="text-button" @click=${() => host.discardTemporaryMap()}>${host.t("map.discard_temp")}</button>
+            <button class="text-button strong" @click=${() => host.saveTemporaryMap()}>${host.t("map.save_temp")}</button>
+          </div>
+        </div>`
+      : nothing}
     ${SETTINGS_GROUPS.map(([title, keys]) => group(host, title, keys))}
+    ${recoveries.length
+      ? html`<section class="group">
+          <h3 class="group-title">${host.t("group.map_recovery")}</h3>
+          <div class="runs">
+            ${recoveries.map((r) => {
+              const key = `recovery-${r.index}`;
+              const confirmKey = `restore-map-${r.index}`;
+              const open = host.expanded.has(key);
+              return html`<div class="run">
+                <div class="run-head">
+                  <ha-icon class="run-icon" icon="mdi:map-clock-outline"></ha-icon>
+                  <div class="run-text"><span class="run-date">${r.label}</span></div>
+                  <button class="text-button" aria-expanded=${open ? "true" : "false"} @click=${() => host.toggleExpanded(key)}>
+                    <ha-icon icon=${open ? "mdi:map-minus" : "mdi:map-search-outline"}></ha-icon>
+                    <span class="sr-only">${host.t(open ? "history.hide_map" : "history.show_map")}</span>
+                  </button>
+                  ${canRestore
+                    ? host.confirming === confirmKey
+                      ? html`<div class="confirm">
+                          <button class="text-button" @click=${() => host.confirm(undefined)}>${host.t("common.cancel")}</button>
+                          <button class="text-button strong" @click=${() => { host.confirm(undefined); host.restoreMap(currentMapId, r.index); }}>${host.t("map.restore")}</button>
+                        </div>`
+                      : html`<button class="text-button" title=${host.t("map.restore_confirm", { name: r.label })} @click=${() => host.confirm(confirmKey)}>${host.t("map.restore")}</button>`
+                    : nothing}
+                </div>
+                ${open ? html`<img class="run-map" src=${r.url} alt=${r.label} loading="lazy" />` : nothing}
+              </div>`;
+            })}
+          </div>
+        </section>`
+      : nothing}
     ${schedule.length
       ? html`<section class="group">
           <h3 class="group-title">${host.t("group.schedule")} <span class="muted">· ${host.t("common.read_only")}</span></h3>
@@ -416,8 +526,10 @@ export function settingsSheet(host: SheetHost) {
   `;
 }
 
-/** About: the card's version, the debug info to attach to a bug report, and the report form. */
+/** About: the card's version, robot firmware, debug info for bug reports, and the report form. */
 function aboutGroup(host: SheetHost) {
+  const fwEntity = host.st(host.eid("sensor.firmware_version"));
+  const fw = hasValue(fwEntity) ? host.fmt(fwEntity) : host.vacuum?.attributes.firmware_version;
   return html`<section class="group">
     <h3 class="group-title">${host.t("group.about")}</h3>
     <div class="group-rows">
@@ -425,6 +537,12 @@ function aboutGroup(host: SheetHost) {
         <div class="row-head"><ha-icon class="row-icon" icon="mdi:information-outline"></ha-icon><span class="row-name">${host.t("about.version")}</span></div>
         <span class="row-value">${host.version}</span>
       </div>
+      ${fw
+        ? html`<div class="row">
+            <div class="row-head"><ha-icon class="row-icon" icon="mdi:chip"></ha-icon><span class="row-name">${host.t("about.firmware")}</span></div>
+            <span class="row-value">${fw}</span>
+          </div>`
+        : nothing}
       <div class="row">
         <div class="row-head"><ha-icon class="row-icon" icon="mdi:bug-outline"></ha-icon><span class="row-name">${host.t("about.debug")}</span></div>
         <div class="confirm">
@@ -474,14 +592,17 @@ export function runPicture(pictures: Record<string, string>, timestamp: unknown)
   return Object.values(pictures).find((url) => Number(/[?&]v=(\d+)/.exec(url)?.[1]) === start);
 }
 
-/** Totals, recent cleanings with their maps, and obstacle photos. */
+/** Totals, recent cleanings with their maps, patrols, and obstacle photos. */
 export function historySheet(host: SheetHost) {
   const hist = host.st(host.eid("sensor.cleaning_history"));
   const runs = hist ? historyRunsFromAttributes(hist.attributes) : [];
+  const cruise = host.st(host.eid("sensor.cruising_history"));
+  const patrols = cruise ? historyRunsFromAttributes(cruise.attributes) : [];
   const pictures = (host.mapCamera?.attributes.cleaning_history_picture ?? {}) as Record<string, string>;
   const obstacles = Object.entries((host.mapCamera?.attributes.obstacles ?? {}) as Record<string, any>);
   const obstaclePics = Object.entries((host.mapCamera?.attributes.obstacle_picture ?? {}) as Record<string, string>);
   const picFor = (id: string) => obstaclePics.find(([label]) => label.split(":")[0] === id)?.[1];
+  const isIgnored = (o: Record<string, any>) => /ignored/i.test(String(o.ignore_status ?? "")) && !/not ignored/i.test(String(o.ignore_status ?? ""));
   return html`
     ${group(host, "group.totals", TOTALS.slice(0, 4))}
     <section class="group">
@@ -513,15 +634,44 @@ export function historySheet(host: SheetHost) {
           </div>`
         : html`<p class="empty">${host.t("history.empty")}</p>`}
     </section>
+    ${patrols.length
+      ? html`<section class="group">
+          <h3 class="group-title">${host.t("group.cruising_runs")}</h3>
+          <div class="runs">
+            ${patrols.map((r) => html`<div class="run">
+              <div class="run-head">
+                <ha-icon class="run-icon ${r.completed ? "ok" : "ko"}" icon=${r.completed ? "mdi:check-circle-outline" : "mdi:alert-circle-outline"}></ha-icon>
+                <div class="run-text">
+                  <span class="run-date">${host.formatDate(Number(r.timestamp))}</span>
+                  <span class="muted">${[r.cruising_time ?? r.cleaning_time, r.status].filter(Boolean).join(" · ")}</span>
+                </div>
+              </div>
+            </div>`)}
+          </div>
+        </section>`
+      : nothing}
     ${obstacles.length
       ? html`<section class="group">
           <h3 class="group-title">${host.t("group.obstacle_photos")}</h3>
           <div class="obstacles">
             ${obstacles.map(([id, o]) => {
               const pic = picFor(id);
+              const ignored = isIgnored(o);
+              const ox = Number(o.x);
+              const oy = Number(o.y);
+              const canToggle = host.canIgnoreObstacle && Number.isFinite(ox) && Number.isFinite(oy);
               return html`<figure class="obstacle">
                 ${pic ? html`<img src=${pic} alt=${o.type ?? ""} loading="lazy" />` : html`<div class="obstacle-ph"><ha-icon icon="mdi:image-off-outline"></ha-icon></div>`}
-                <figcaption><strong>${o.type ?? ""}</strong><span class="muted">${[o.room, o.possibility ? `${o.possibility}%` : ""].filter(Boolean).join(" · ")}</span></figcaption>
+                <figcaption>
+                  <strong>${o.type ?? ""}</strong>
+                  <span class="muted">${[o.room, o.possibility ? `${o.possibility}%` : ""].filter(Boolean).join(" · ")}</span>
+                  ${canToggle
+                    ? html`<button class="text-button obstacle-action" @click=${() => host.setObstacleIgnore(ox, oy, !ignored)}>
+                        <ha-icon icon=${ignored ? "mdi:eye-outline" : "mdi:eye-off-outline"}></ha-icon>
+                        <span>${host.t(ignored ? "obstacle.unignore" : "obstacle.ignore")}</span>
+                      </button>`
+                    : nothing}
+                </figcaption>
               </figure>`;
             })}
           </div>

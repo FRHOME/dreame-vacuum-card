@@ -638,8 +638,54 @@ export const cardStyles = css`
     width: 28px;
     height: 22px;
   }
+  .quick-item .slider {
+    flex: none;
+    height: 22px;
+    gap: 6px;
+  }
+  .quick-item .slider input {
+    min-width: 0;
+    margin: 0;
+  }
+  .quick-item .slider-value {
+    min-width: 24px;
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color);
+  }
   .quick-note {
     grid-column: 1 / -1;
+  }
+
+  /* ---------------------------------------------------------- shortcuts strip */
+  .shortcuts-strip {
+    display: flex;
+    gap: var(--ha-space-2, 8px);
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    user-select: none;
+    -webkit-user-select: none;
+    --fade-start: 0px;
+    --fade-end: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  }
+  .shortcuts-strip[data-dragging],
+  .shortcuts-strip[data-dragging] * {
+    cursor: grabbing;
+  }
+  .shortcuts-strip[data-more-start] {
+    --fade-start: 28px;
+  }
+  .shortcuts-strip[data-more-end] {
+    --fade-end: 28px;
+  }
+  .shortcuts-strip::-webkit-scrollbar {
+    display: none;
+  }
+  .shortcuts-strip .chip {
+    flex: none;
   }
 
   /* ---------------------------------------------------------- action buttons */
@@ -1527,6 +1573,32 @@ export const cardStyles = css`
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
+  .room-order-btns {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .order-move {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--secondary-text-color);
+    --mdc-icon-size: 16px;
+  }
+  .order-move:disabled {
+    color: var(--disabled-text-color, #bdbdbd);
+    opacity: 0.45;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .order-move:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+      color: var(--primary-text-color);
+    }
+  }
   .chevron {
     flex: none;
     color: var(--secondary-text-color);
@@ -1759,8 +1831,11 @@ export const cardStyles = css`
     .layout > .tools {
       grid-row: 7;
     }
-    .layout > .quick {
+    .layout > .shortcuts-strip {
       grid-row: 8;
+    }
+    .layout > .quick {
+      grid-row: 9;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     }
     /* Parts hidden in the config: their neighbours take the room */
@@ -1858,6 +1933,13 @@ export const menuStyles = css`
     font-size: var(--ha-font-size-m, 14px);
     font-weight: var(--ha-font-weight-medium, 500);
     line-height: 20px;
+  }
+  .obstacle-action {
+    align-self: flex-start;
+    margin-top: 4px;
+    padding: 0 8px;
+    min-height: 30px;
+    --mdc-icon-size: 16px;
   }
   .select-menu:popover-open {
     animation: menu-in var(--ha-animation-duration-fast, 150ms) ease-out;

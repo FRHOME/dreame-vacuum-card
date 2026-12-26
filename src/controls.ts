@@ -157,7 +157,7 @@ function toggle(host: Host, st: HassEntity, name: string) {
   ><span class="toggle-thumb"></span></button>`;
 }
 
-/** Stepper for short ranges (up to 40 steps), slider for long ones. */
+/** Stepper for short ranges (up to 15 steps), slider for medium and long ones (e.g. wetness 1-32, volume). */
 export function numberInput(host: Host, st: HassEntity, name: string) {
   const rawMin = Number(st.attributes.min ?? 0);
   const rawMax = Number(st.attributes.max ?? 100);
@@ -170,7 +170,7 @@ export function numberInput(host: Host, st: HassEntity, name: string) {
   const unit = st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : "";
   const digits = String(step).split(".")[1]?.length ?? 0;
   const shown = Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : st.state;
-  if ((max - min) / step > 40) {
+  if ((max - min) / step > 15) {
     return html`<div class="slider">
       <input
         type="range"
@@ -179,7 +179,7 @@ export function numberInput(host: Host, st: HassEntity, name: string) {
         step=${step}
         .value=${String(value)}
         aria-label=${name}
-        @change=${(e: Event) => host.stepNumber(st.entity_id, Number((e.target as HTMLInputElement).value))}
+        @input=${(e: Event) => host.stepNumber(st.entity_id, Number((e.target as HTMLInputElement).value))}
       />
       <span class="slider-value">${shown}</span>
     </div>`;

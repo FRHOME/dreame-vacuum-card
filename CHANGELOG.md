@@ -2,6 +2,23 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.13] - 2026-12-26
+
+### Features
+- **Dreame L40 Ultra AE & Gen5 entity support**: grouped `switch.auto_add_detergent` (Station > Mop washing), `switch.gap_cleaning_extension` and `switch.mopping_under_furnitures` (Cleaning > Mopping), `button.start_recleaning` (Cleaning > Route), `sensor.relocation_status` and `sensor.mapping_time` (Settings > Map), `sensor.task_type` and `sensor.stream_status` (Settings > System), and robot firmware version in Settings > About.
+- **Smooth sliders for medium-range numbers**: `wetness_level` (1-32), `self_clean_area`, and `self_clean_time` now render as interactive sliders with live value preview instead of one-by-one steppers.
+- **Ignore/unignore obstacles from the card**: toggle obstacle ignore status directly from the map obstacle popover and the History obstacle gallery via `dreame_vacuum.vacuum_set_obstacle_ignore`.
+- **Gen5 map overlays**: render `passable_thresholds`, `impassable_thresholds`, `ramps`, and `curtains` on vector maps.
+- **Quick room reordering**: move rooms earlier or later directly in the Rooms sheet via `dreame_vacuum.vacuum_set_cleaning_sequence` with optimistic UI updates.
+- **Map backups & temporary map management**: preview and restore saved recovery map snapshots (`vacuum_restore_map`) and save/discard active temporary maps in Settings > Map.
+- **Shortcuts strip & stain cleaning toggle**: launch saved robot shortcuts in one tap from the main card (hideable via `hide: [shortcuts]`), and toggle `water_stain_cleaning` on room, zone, and spot runs.
+- **Patrol history**: display `sensor.cruising_history` runs in the History sheet.
+- **Tile card setting feature**: added `cleangenius_mode`, `wetness_level` (slider row), `mop_extend_frequency`, `auto_recleaning`, and `auto_rewashing`.
+
+### Fixes
+- **Station drainage status chip**: surface active `sensor.station_drainage_status` in the status chips without duplicating `sensor.drainage_status`.
+- **Mop pad terminology**: use neutral mop-pad labels across all five languages instead of roller-specific wording.
+
 ## [0.1.12] - 2026-12-24
 
 ### Features

@@ -55,7 +55,7 @@ export interface HomeAssistant {
 export type Mode = "all" | "rooms" | "zone" | "spot" | "goto";
 export const ALL_MODES: Mode[] = ["all", "rooms", "zone", "spot", "goto"];
 
-export type Section = "header" | "alerts" | "status" | "map" | "modes" | "quick" | "actions" | "menu";
+export type Section = "header" | "alerts" | "status" | "map" | "modes" | "shortcuts" | "quick" | "actions" | "menu";
 
 export interface CardConfig {
   type: string;

@@ -9,7 +9,7 @@ import { DOMAIN } from "./entities";
 import { t } from "./localize";
 import { ALL_MODES, type CardConfig, type HomeAssistant, type Section } from "./types";
 
-const SECTIONS: Section[] = ["header", "alerts", "status", "map", "modes", "quick", "actions", "menu"];
+const SECTIONS: Section[] = ["header", "alerts", "status", "map", "modes", "shortcuts", "quick", "actions", "menu"];
 
 const DEFAULTS: Partial<CardConfig> = { show_path: true, show_restrictions: true, show_room_labels: true, show_furniture: true, show_obstacles: true, rotate: 0, map_height: 0 };
 

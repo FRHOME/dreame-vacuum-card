@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { affineFromCalibration, buildVectorMap, contentToMm, decodeMapPng, mmToContent, pathSvgD, readCarpets, roomAt, zoneAt, zoneFromContent, zoneFromCorners } from "../src/map/model";
+import { affineFromCalibration, buildVectorMap, contentToMm, decodeMapPng, mmToContent, pathSvgD, readCarpets, readMapFeatures, roomAt, zoneAt, zoneFromContent, zoneFromCorners } from "../src/map/model";
 import { fitView, rotate, toScreen, toWorld, zoomAt } from "../src/map/viewport";
 
 const vector = buildVectorMap({ pixelSize: 5, layers: [], entities: [], metaData: { rotation: 270 } });
@@ -119,6 +119,20 @@ test("carpets include the detected ones, without those the user ignored", () => 
   assert.deepEqual(readCarpets({ detected_carpets: [detected], deleted_carpets: [area(2900, 0, 4000, 800)] }), [rect(detected)]);
   assert.deepEqual(readCarpets(undefined), []);
   assert.deepEqual(readCarpets({ detected_carpets: null, carpets: "x" }), []);
+});
+
+test("readMapFeatures parses 2-point lines, 4-corner areas and ignores invalid entries", () => {
+  const f = readMapFeatures({
+    passable_thresholds: [{ x0: 100, y0: 200, x1: 300, y1: 400 }],
+    impassable_thresholds: [[10, 20, 30, 40]],
+    ramps: [{ x0: 0, y0: 0, x1: 500, y1: 0, x2: 500, y2: 300, x3: 0, y3: 300 }],
+    curtains: [{ x0: -100, y0: 0, x1: 100, y1: 0 }, { x0: "bad" }, null],
+  });
+  assert.deepEqual(f.passableThresholds, [{ kind: "line", points: [100, 200, 300, 400] }]);
+  assert.deepEqual(f.impassableThresholds, [{ kind: "line", points: [10, 20, 30, 40] }]);
+  assert.deepEqual(f.ramps, [{ kind: "area", points: [0, 0, 500, 0, 500, 300, 0, 300] }]);
+  assert.deepEqual(f.curtains, [{ kind: "line", points: [-100, 0, 100, 0] }]);
+  assert.deepEqual(readMapFeatures(undefined), { passableThresholds: [], impassableThresholds: [], ramps: [], curtains: [] });
 });
 
 // ------------------------------------------------------------ real export (local only)
