@@ -2,6 +2,22 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.13-frhome.1] - 2026-12-27
+
+### Features
+- **Simplified vector map rendering (`simplify_map`)**: denoises single-cell LIDAR noise, traces exact outer and inner boundary contours, and applies Ramer-Douglas-Peucker polygon simplification with crisp architectural borders (`geometricPrecision`), replacing the raw 5 cm staircase grid while keeping pixel-exact hit testing. Enabled by default and toggleable in the visual editor under Map options.
+- **Live active room highlight**: highlights the room currently being cleaned (`current_segment`) with a gentle pulsing accent overlay and a live dot on its room label, keeping the room name visible even on smaller rooms.
+- **Saved floors visual gallery**: browse saved floor maps (`camera.*_map_1..4`) as thumbnails in Settings > Map and switch the active floor in one tap, with an active badge on the selected floor.
+- **Two-tap confirmation for disruptive actions**: protects `base_station_self_repair`, `empty_water_tank`, `water_tank_draining`, `start_fast_mapping`, and `start_mapping` with a timed inline confirmation step to prevent accidental taps.
+- **Wetness level bands**: displays a localized qualitative band (`Dry` / `Moist` / `Wet` · `Sec` / `Humide` / `Mouillé`) next to the numeric 1-32 wetness slider value.
+- **Reload shortcuts button**: adds a quick refresh icon next to saved shortcuts in the Cleaning sheet (`button.reload_shortcuts`).
+
+### Fixes
+- **Deduplicated wetness controls**: hides the redundant 3-level `select.mop_pad_humidity` control whenever the fine-grained `number.wetness_level` (1-32) slider is available (quick settings, Cleaning sheet, and Rooms sheet).
+- **Accurate washing and drying header states**: detects active mop washing, paused washing, and drying reliably from `vacuum_state` on Gen5/L40 robots.
+- **More readable small-room labels**: lowers the room label visibility threshold (`> 46 px` instead of `> 70 px`, and always visible for the active room).
+- **Phone-friendly zone hint**: ports upstream `v0.1.13` shortened `hint.zone_edit` copy across `it`, `de`, `fr`, and `es`.
+
 ## [0.1.13] - 2026-12-26
 
 ### Features

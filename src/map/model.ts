@@ -18,8 +18,10 @@ export type Vec = [number, number];
 export interface Segment {
   id: number;
   name?: string;
-  /** SVG path in grid cells. */
+  /** Exact SVG path in grid cells (pixel runs). */
   d: string;
+  /** Simplified polygonal SVG path in grid cells (denoised + Douglas-Peucker). */
+  smoothD: string;
   /** Rows of runs in grid cells: y -> [[x, length], ...]. */
   rows: Map<number, Array<[number, number]>>;
   /** Label position in content coordinates. */
@@ -41,6 +43,9 @@ export interface VectorMap {
   rotation: number;
   floor: string;
   walls: string;
+  /** Simplified polygonal floor and wall SVG paths (grid cells, evenodd). */
+  smoothFloor: string;
+  smoothWalls: string;
   segments: Segment[];
   robot?: Pose;
   charger?: Pose;
@@ -250,6 +255,227 @@ function runsPath(runs: Run[]): string {
   return rects.map((r) => `M${r.x} ${r.y}h${r.n}v${r.h}h${-r.n}z`).join("");
 }
 
+// ------------------------------------------------------------ simplified vector polygons
+
+/** Packs integer grid vertex (x, y) into a single safe JS integer key. */
+const vkey = (x: number, y: number) => (x + 32768) * 65536 + (y + 32768);
+
+/** Squared perpendicular distance from point p to segment a-b. */
+function distSqToSeg(p: Vec, a: Vec, b: Vec): number {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const lenSq = dx * dx + dy * dy;
+  if (lenSq === 0) return (p[0] - a[0]) ** 2 + (p[1] - a[1]) ** 2;
+  const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / lenSq));
+  const px = a[0] + t * dx;
+  const py = a[1] + t * dy;
+  return (p[0] - px) ** 2 + (p[1] - py) ** 2;
+}
+
+/** Ramer-Douglas-Peucker simplification for an open polyline. */
+function rdpOpen(pts: Vec[], epsSq: number): Vec[] {
+  if (pts.length <= 2) return pts;
+  const first = pts[0];
+  const last = pts[pts.length - 1];
+  let maxD = -1;
+  let maxIdx = 0;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const d = distSqToSeg(pts[i], first, last);
+    if (d > maxD) {
+      maxD = d;
+      maxIdx = i;
+    }
+  }
+  if (maxD > epsSq) {
+    const left = rdpOpen(pts.slice(0, maxIdx + 1), epsSq);
+    const right = rdpOpen(pts.slice(maxIdx), epsSq);
+    return [...left.slice(0, -1), ...right];
+  }
+  return [first, last];
+}
+
+/** Removes consecutive collinear vertices from a closed polygon loop. */
+function dropCollinear(pts: Vec[]): Vec[] {
+  const n = pts.length;
+  if (n < 3) return pts;
+  const out: Vec[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
+    const curr = pts[i];
+    const next = pts[(i + 1) % n];
+    const cross = (curr[0] - prev[0]) * (next[1] - curr[1]) - (curr[1] - prev[1]) * (next[0] - curr[0]);
+    if (cross !== 0) out.push(curr);
+  }
+  return out;
+}
+
+/** Simplifies a closed polygon loop using two-pass RDP across the farthest vertex pair. */
+function simplifyLoop(raw: Vec[], epsilon: number): Vec[] {
+  const pts = dropCollinear(raw);
+  if (pts.length <= 4 || epsilon <= 0) return pts;
+  let split = 1;
+  let bestD = -1;
+  for (let i = 1; i < pts.length; i++) {
+    const d = (pts[i][0] - pts[0][0]) ** 2 + (pts[i][1] - pts[0][1]) ** 2;
+    if (d > bestD) {
+      bestD = d;
+      split = i;
+    }
+  }
+  const epsSq = epsilon * epsilon;
+  const a = rdpOpen(pts.slice(0, split + 1), epsSq);
+  const b = rdpOpen([...pts.slice(split), pts[0]], epsSq);
+  const merged = dropCollinear([...a.slice(0, -1), ...b.slice(0, -1)]);
+  return merged.length >= 3 ? merged : pts;
+}
+
+/** Unsigned area of a closed polygon (shoelace formula). */
+function polygonArea(pts: Vec[]): number {
+  let sum = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, y1] = pts[i];
+    const [x2, y2] = pts[(i + 1) % pts.length];
+    sum += x1 * y2 - x2 * y1;
+  }
+  return Math.abs(sum) / 2;
+}
+
+/**
+ * Converts a layer's pixel runs into simplified closed SVG polygons (in grid cells,
+ * rendered with fill-rule="evenodd"). Denoises isolated pixels, traces exact boundary
+ * contours (outer rings + interior holes), and simplifies staircases with Douglas-Peucker.
+ */
+export function simplifyRunsPath(runs: Run[], opts: { denoise?: boolean; epsilon?: number; minArea?: number } = {}): string {
+  if (!runs.length) return "";
+  const denoise = opts.denoise ?? true;
+  const epsilon = opts.epsilon ?? 0.85;
+  const minArea = opts.minArea ?? 3;
+
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y, n] of runs) {
+    if (x < minX) minX = x;
+    if (y < minY) minY = y;
+    if (x + n > maxX) maxX = x + n;
+    if (y + 1 > maxY) maxY = y + 1;
+  }
+  const gw = maxX - minX + 2;
+  const gh = maxY - minY + 2;
+  if (gw * gh > 4_000_000) return runsPath(runs);
+
+  const grid = new Uint8Array(gw * gh);
+  const idx = (gx: number, gy: number) => gy * gw + gx;
+  for (const [x, y, n] of runs) {
+    const gy = y - minY + 1;
+    const base = gy * gw + (x - minX + 1);
+    grid.fill(1, base, base + n);
+  }
+
+  // Morphological cleanup: fill 1-cell pinholes & remove isolated 1-cell LiDAR specks
+  if (denoise) {
+    const filled = new Uint8Array(grid);
+    for (let gy = 1; gy < gh - 1; gy++) {
+      for (let gx = 1; gx < gw - 1; gx++) {
+        const i = idx(gx, gy);
+        if (grid[i]) continue;
+        const n4 = grid[i - 1] + grid[i + 1] + grid[i - gw] + grid[i + gw];
+        if (n4 >= 3) filled[i] = 1;
+      }
+    }
+    for (let gy = 1; gy < gh - 1; gy++) {
+      for (let gx = 1; gx < gw - 1; gx++) {
+        const i = idx(gx, gy);
+        if (!filled[i]) continue;
+        const n4 = filled[i - 1] + filled[i + 1] + filled[i - gw] + filled[i + gw];
+        if (n4 === 0) grid[i] = 0;
+        else grid[i] = 1;
+      }
+    }
+  } else {
+    // For thin walls: only remove 0-of-8 isolated single-cell dust specks
+    for (let gy = 1; gy < gh - 1; gy++) {
+      for (let gx = 1; gx < gw - 1; gx++) {
+        const i = idx(gx, gy);
+        if (!grid[i]) continue;
+        const n8 =
+          grid[i - 1] + grid[i + 1] + grid[i - gw] + grid[i + gw] +
+          grid[i - gw - 1] + grid[i - gw + 1] + grid[i + gw - 1] + grid[i + gw + 1];
+        if (n8 === 0) grid[i] = 0;
+      }
+    }
+  }
+
+  // Directed boundary edges (clockwise around filled cells, counter-clockwise around holes)
+  const edges = new Map<number, Vec[]>();
+  const addEdge = (x0: number, y0: number, x1: number, y1: number) => {
+    const k = vkey(x0, y0);
+    let list = edges.get(k);
+    if (!list) edges.set(k, (list = []));
+    list.push([x1, y1]);
+  };
+  for (let gy = 1; gy < gh - 1; gy++) {
+    const wy = gy - 1 + minY;
+    for (let gx = 1; gx < gw - 1; gx++) {
+      const i = idx(gx, gy);
+      if (!grid[i]) continue;
+      const wx = gx - 1 + minX;
+      if (!grid[i - gw]) addEdge(wx, wy, wx + 1, wy);
+      if (!grid[i + 1]) addEdge(wx + 1, wy, wx + 1, wy + 1);
+      if (!grid[i + gw]) addEdge(wx + 1, wy + 1, wx, wy + 1);
+      if (!grid[i - 1]) addEdge(wx, wy + 1, wx, wy);
+    }
+  }
+
+  // Trace closed contour loops; at checkerboard saddle corners prefer a right turn
+  const loops: Vec[][] = [];
+  for (const [startKey, list] of edges) {
+    while (list.length) {
+      const sy = (startKey % 65536) - 32768;
+      const sx = Math.floor(startKey / 65536) - 32768;
+      const next = list.pop()!;
+      const poly: Vec[] = [[sx, sy]];
+      let prevX = sx, prevY = sy;
+      let cx = next[0], cy = next[1];
+      let guard = 0;
+      while ((cx !== sx || cy !== sy) && guard++ < 500_000) {
+        poly.push([cx, cy]);
+        const out = edges.get(vkey(cx, cy));
+        if (!out || !out.length) break;
+        let pick = 0;
+        if (out.length > 1) {
+          const dx = cx - prevX;
+          const dy = cy - prevY;
+          // Prefer right turn (cross > 0 in Y-down grid) so loops stay non-self-intersecting
+          const rightIdx = out.findIndex(([nx, ny]) => dx * (ny - cy) - dy * (nx - cx) > 0);
+          pick = rightIdx >= 0 ? rightIdx : 0;
+        }
+        const [nx, ny] = out.splice(pick, 1)[0];
+        prevX = cx;
+        prevY = cy;
+        cx = nx;
+        cy = ny;
+      }
+      if (poly.length >= 3) loops.push(poly);
+    }
+  }
+
+  if (!loops.length) return runsPath(runs);
+
+  const simplified = loops
+    .map((loop) => {
+      const s = simplifyLoop(loop, epsilon);
+      return { pts: s, area: polygonArea(s) };
+    })
+    .filter((l) => l.pts.length >= 3);
+
+  const kept = simplified.filter((l) => l.area >= minArea);
+  const finalLoops = kept.length ? kept : simplified.sort((a, b) => b.area - a.area).slice(0, 1);
+
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
+  return finalLoops
+    .map(({ pts }) => `M${fmt(pts[0][0])} ${fmt(pts[0][1])}${pts.slice(1).map(([x, y]) => `L${fmt(x)} ${fmt(y)}`).join("")}Z`)
+    .join("");
+}
+
 /** Valetudo JSON -> vector map model: layer paths, rooms with label points, robot, charger, restrictions, bounds. */
 export function buildVectorMap(json: any): VectorMap {
   if (!json || !Array.isArray(json.layers)) throw new Error("Invalid map data");
@@ -263,6 +489,8 @@ export function buildVectorMap(json: any): VectorMap {
   };
   let floor = "";
   let walls = "";
+  const floorRuns: Run[] = [];
+  const wallRuns: Run[] = [];
   const segments: Segment[] = [];
   for (const layer of json.layers as ValetudoLayer[]) {
     const runs = layerRuns(layer);
@@ -271,9 +499,13 @@ export function buildVectorMap(json: any): VectorMap {
       grow(x * ps, y * ps);
       grow((x + n) * ps, (y + 1) * ps);
     }
-    if (layer.type === "floor") floor += runsPath(runs);
-    else if (layer.type === "wall") walls += runsPath(runs);
-    else if (layer.type === "segment") {
+    if (layer.type === "floor") {
+      floor += runsPath(runs);
+      floorRuns.push(...runs);
+    } else if (layer.type === "wall") {
+      walls += runsPath(runs);
+      wallRuns.push(...runs);
+    } else if (layer.type === "segment") {
       const id = Number(layer.metaData?.segmentId);
       if (!Number.isFinite(id)) continue;
       const rows = new Map<number, Array<[number, number]>>();
@@ -303,6 +535,7 @@ export function buildVectorMap(json: any): VectorMap {
         id,
         name: layer.metaData?.name ?? undefined,
         d: runsPath(runs),
+        smoothD: simplifyRunsPath(runs, { denoise: true, epsilon: 0.85, minArea: 3 }),
         rows,
         mid,
         size: [(x1 - x0) * ps, (y1 - y0) * ps],
@@ -330,6 +563,8 @@ export function buildVectorMap(json: any): VectorMap {
     rotation: normRotation(360 - (Number(json.metaData?.rotation) || 0)),
     floor,
     walls,
+    smoothFloor: simplifyRunsPath(floorRuns, { denoise: true, epsilon: 0.85, minArea: 3 }),
+    smoothWalls: simplifyRunsPath(wallRuns, { denoise: false, epsilon: 0.65, minArea: 1 }),
     segments,
     robot,
     charger,

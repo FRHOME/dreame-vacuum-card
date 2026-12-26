@@ -76,6 +76,8 @@ export interface CardConfig {
   show_path?: boolean;
   show_restrictions?: boolean;
   show_room_labels?: boolean;
+  /** Simplify LiDAR pixel staircases into clean architectural polygons (default true). */
+  simplify_map?: boolean;
   /** Furniture and carpets the robot recognised (default true). */
   show_furniture?: boolean;
   /** Obstacle markers with their photos (default true). */

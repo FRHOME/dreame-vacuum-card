@@ -581,6 +581,18 @@ export class DreameCard extends LitElement implements SheetHost {
     this._call(DOMAIN, "vacuum_restore_map", { entity_id: this.res.vacuum, map_id: mapId, recovery_map_index: recoveryIndex });
   }
 
+  /** Switches the robot's active floor map (prefers select.selected_map, falls back to vacuum_select_map). */
+  selectFloor(name: string, mapId?: number) {
+    const id = this.eid("select.selected_map");
+    const st = this.st(id);
+    const options: string[] = st?.attributes.options ?? [];
+    if (id && isUsable(st) && options.includes(name)) {
+      this.setOption(id, name);
+    } else if (this.res.vacuum && mapId !== undefined) {
+      this._call(DOMAIN, "vacuum_select_map", { entity_id: this.res.vacuum, map_id: mapId });
+    }
+  }
+
   /** True when temporary map save/discard services exist. */
   get canManageTempMap(): boolean {
     const svcs = this._hass?.services?.[DOMAIN];
@@ -869,7 +881,8 @@ export class DreameCard extends LitElement implements SheetHost {
     const v = this.vacuum!;
     const err = this.st(this.eid("sensor.error"));
     const hasError = v.state === "error" || (hasValue(err) && !NO_ERROR.has(err.state));
-    const active = RUNNING.has(v.state) || !!v.attributes.washing || !!v.attributes.drying;
+    const vs = String(v.attributes.vacuum_state ?? "");
+    const active = RUNNING.has(v.state) || !!v.attributes.washing || !!v.attributes.drying || vs === "washing" || vs === "washing_paused" || vs === "drying";
     const tile = hasError ? "var(--error-color, #db4437)" : active ? "var(--card-accent)" : "var(--state-inactive-color, #9e9e9e)";
     // sensor.state says what the robot is doing ("Charging completed", "Drying", "Sweeping and mopping"); sensor.status is coarser
     const detail = this.st(this.eid("sensor.state"));
@@ -1033,6 +1046,8 @@ export class DreameCard extends LitElement implements SheetHost {
       else if (mode === "goto" && !this._point) hint = this.t("hint.goto");
       const strip = mode === "rooms" ? this._roomChips("map-rooms") : mode === "all" ? this._orderStrip() : nothing;
       const extras = this._mapExtras();
+      const v = this.vacuum;
+      const curSeg = v && v.state === "cleaning" ? Number(v.attributes.current_segment) : NaN;
       return html`<div class="map-wrap">
           <frhome-dreame-card-map
             style=${size}
@@ -1044,6 +1059,8 @@ export class DreameCard extends LitElement implements SheetHost {
             .point=${this._point}
             .extraRotation=${cfg.rotate ?? 0}
             .insetBottom=${MAP_BOTTOM_BAND}
+            .simplifyMap=${cfg.simplify_map !== false}
+            .currentRoom=${Number.isFinite(curSeg) ? curSeg : undefined}
             .showPath=${cfg.show_path !== false}
             .showRestrictions=${cfg.show_restrictions !== false}
             .showLabels=${cfg.show_room_labels !== false}
@@ -1304,7 +1321,9 @@ export class DreameCard extends LitElement implements SheetHost {
 
   /** The cleaning settings in use right now, as compact pills. */
   private _quick() {
-    const items = QUICK.map((key) => this.eid(key)).filter((id): id is string => !!id && isUsable(this.st(id)));
+    const hasWetNum = hasValue(this.st(this.eid("number.wetness_level")));
+    const keys = hasWetNum ? QUICK.filter((k) => k !== "select.mop_pad_humidity") : QUICK;
+    const items = keys.map((key) => this.eid(key)).filter((id): id is string => !!id && isUsable(this.st(id)));
     const customized = this.value(this.eid("switch.customized_cleaning") ?? "") === "on";
     if (!items.length && !customized) return nothing;
     return html`<div class="quick">

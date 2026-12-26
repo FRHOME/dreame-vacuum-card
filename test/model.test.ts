@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { affineFromCalibration, buildVectorMap, contentToMm, decodeMapPng, mmToContent, pathSvgD, readCarpets, readMapFeatures, roomAt, zoneAt, zoneFromContent, zoneFromCorners } from "../src/map/model";
+import { affineFromCalibration, buildVectorMap, contentToMm, decodeMapPng, mmToContent, pathSvgD, readCarpets, readMapFeatures, roomAt, simplifyRunsPath, zoneAt, zoneFromContent, zoneFromCorners } from "../src/map/model";
 import { fitView, rotate, toScreen, toWorld, zoomAt } from "../src/map/viewport";
 
 const vector = buildVectorMap({ pixelSize: 5, layers: [], entities: [], metaData: { rotation: 270 } });
@@ -133,6 +133,42 @@ test("readMapFeatures parses 2-point lines, 4-corner areas and ignores invalid e
   assert.deepEqual(f.ramps, [{ kind: "area", points: [0, 0, 500, 0, 500, 300, 0, 300] }]);
   assert.deepEqual(f.curtains, [{ kind: "line", points: [-100, 0, 100, 0] }]);
   assert.deepEqual(readMapFeatures(undefined), { passableThresholds: [], impassableThresholds: [], ramps: [], curtains: [] });
+});
+
+test("simplifyRunsPath collapses staircases, denoises pinholes, and keeps holes", () => {
+  // 10x8 solid room with a single 1-cell pinhole at (14, 4) and an isolated noise pixel at (30, 30)
+  const roomRuns: Array<[number, number, number]> = [];
+  for (let y = 0; y < 8; y++) {
+    if (y === 4) {
+      roomRuns.push([10, y, 4], [15, y, 5]); // pinhole at x=14
+    } else {
+      roomRuns.push([10, y, 10]);
+    }
+  }
+  roomRuns.push([30, 30, 1]); // isolated speck
+  const smooth = simplifyRunsPath(roomRuns, { denoise: true, epsilon: 0.85, minArea: 3 });
+  assert.equal((smooth.match(/Z/g) ?? []).length, 1, "pinhole filled and isolated speck removed -> 1 clean loop");
+  assert.equal((smooth.match(/L/g) ?? []).length, 3, "rectangle has 4 corners (M + 3 L)");
+
+  // Diagonal staircase (20 steps) simplifies from 40+ corners down to a clean ~4-corner ribbon
+  const diagRuns: Array<[number, number, number]> = [];
+  for (let i = 0; i < 20; i++) diagRuns.push([i, i, 5]);
+  const diagRaw = buildVectorMap({ pixelSize: 5, layers: [{ type: "segment", metaData: { segmentId: 1 }, compressedPixels: diagRuns.flat() }], entities: [] });
+  assert.ok(diagRaw.segments[0].smoothD.length < diagRaw.segments[0].d.length / 3, "staircase path shrinks dramatically");
+
+  // Room with a real 4x4 interior island keeps 2 loops (outer + inner hole)
+  const islandRuns: Array<[number, number, number]> = [];
+  for (let y = 0; y < 12; y++) {
+    if (y >= 4 && y < 8) islandRuns.push([0, y, 4], [8, y, 4]);
+    else islandRuns.push([0, y, 12]);
+  }
+  const withHole = simplifyRunsPath(islandRuns, { denoise: true, epsilon: 0.85, minArea: 3 });
+  assert.equal((withHole.match(/Z/g) ?? []).length, 2, "real interior island preserved as a hole loop");
+
+  // Thin 1-cell wall is preserved when denoise=false
+  const wallRuns: Array<[number, number, number]> = [[0, 0, 12]];
+  const wall = simplifyRunsPath(wallRuns, { denoise: false, epsilon: 0.65, minArea: 1 });
+  assert.equal((wall.match(/Z/g) ?? []).length, 1, "thin 1-cell wall preserved");
 });
 
 // ------------------------------------------------------------ real export (local only)

@@ -652,6 +652,11 @@ export const cardStyles = css`
     font-size: var(--ha-font-size-m, 14px);
     font-weight: var(--ha-font-weight-medium, 500);
     color: var(--primary-text-color);
+    white-space: nowrap;
+  }
+  .slider-value.wide {
+    min-width: 68px;
+    white-space: nowrap;
   }
   .quick-note {
     grid-column: 1 / -1;
@@ -1264,6 +1269,67 @@ export const cardStyles = css`
   }
   .action-tile ha-state-icon {
     color: var(--card-accent);
+  }
+  .action-tile.confirming {
+    justify-content: space-between;
+    grid-column: span 2;
+  }
+  .group-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .floor-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: var(--ha-space-2, 8px);
+    margin-top: var(--ha-space-1, 4px);
+  }
+  .floor-card {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px;
+    border-radius: var(--radius);
+    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
+    text-align: start;
+    cursor: pointer;
+    color: var(--primary-text-color);
+  }
+  .floor-card.active {
+    border-color: var(--card-accent);
+    background: color-mix(in srgb, var(--card-accent) 12%, transparent);
+    cursor: default;
+  }
+  .floor-card img {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: contain;
+    border-radius: calc(var(--radius) * 0.6);
+    background: var(--card-background-color, #fff);
+    display: block;
+  }
+  .floor-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+  }
+  .floor-name {
+    font-size: var(--ha-font-size-s, 12px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .floor-badge {
+    font-size: 11px;
+    font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--card-accent);
+    flex: none;
   }
 
   /* maintenance: summary, ring gauges and consumable tiles */

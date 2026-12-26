@@ -11,7 +11,7 @@ import { ALL_MODES, type CardConfig, type HomeAssistant, type Section } from "./
 
 const SECTIONS: Section[] = ["header", "alerts", "status", "map", "modes", "shortcuts", "quick", "actions", "menu"];
 
-const DEFAULTS: Partial<CardConfig> = { show_path: true, show_restrictions: true, show_room_labels: true, show_furniture: true, show_obstacles: true, rotate: 0, map_height: 0 };
+const DEFAULTS: Partial<CardConfig> = { simplify_map: true, show_path: true, show_restrictions: true, show_room_labels: true, show_furniture: true, show_obstacles: true, rotate: 0, map_height: 0 };
 
 /** ha-form is defined only after a core card editor has loaded: load one. */
 async function loadHaForm() {
@@ -44,6 +44,7 @@ function schema(hass: HomeAssistant) {
       title: t(hass, "editor.map_options"),
       icon: "mdi:map-outline",
       schema: [
+        { name: "simplify_map", selector: { boolean: {} } },
         { name: "show_room_labels", selector: { boolean: {} } },
         { name: "show_path", selector: { boolean: {} } },
         { name: "show_restrictions", selector: { boolean: {} } },

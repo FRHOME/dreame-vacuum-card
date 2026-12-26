@@ -49,9 +49,10 @@ export interface SheetHost extends Host {
   /** Obstacle ignore toggle via dreame_vacuum.vacuum_set_obstacle_ignore. */
   canIgnoreObstacle: boolean;
   setObstacleIgnore(x: number, y: number, ignored: boolean): void;
-  /** Map recovery and temporary map management. */
+  /** Map recovery, saved floor switching and temporary map management. */
   canRestoreMap: boolean;
   restoreMap(mapId: number, recoveryIndex: number): void;
+  selectFloor(name: string, mapId?: number): void;
   canManageTempMap: boolean;
   saveTemporaryMap(): void;
   discardTemporaryMap(): void;
@@ -127,6 +128,15 @@ export const STATION_ACTIONS = [
   "button.base_station_self_repair",
 ];
 
+/** Irreversible or disruptive buttons that require a two-tap confirmation. */
+const RISKY_BUTTONS = new Set([
+  "button.base_station_self_repair",
+  "button.empty_water_tank",
+  "button.water_tank_draining",
+  "button.start_fast_mapping",
+  "button.start_mapping",
+]);
+
 const STATION_GROUPS: Group[] = [
   ["group.mop_washing", [
     "switch.self_clean", "select.self_clean_frequency", "number.self_clean_area", "number.self_clean_time",
@@ -187,11 +197,11 @@ const KNOWN = knownKeys();
 // ------------------------------------------------------------ helpers
 
 /** A titled group of rows, or nothing when none of its rows would render. */
-function group(host: Host, title: StringKey, keys: string[]): TemplateResult | typeof nothing {
+function group(host: Host, title: StringKey, keys: string[], opts?: (key: string) => { confirm?: boolean }): TemplateResult | typeof nothing {
   if (!anyRow(host, keys)) return nothing;
   return html`<section class="group">
     <h3 class="group-title">${host.t(title)}</h3>
-    <div class="group-rows">${rows(host, keys)}</div>
+    <div class="group-rows">${rows(host, keys, opts)}</div>
   </section>`;
 }
 
@@ -209,10 +219,19 @@ function bar(percent: number) {
 /** All cleaning settings, plus shortcuts if the robot has any. */
 export function cleaningSheet(host: SheetHost) {
   const shortcuts = Object.values((host.vacuum?.attributes.shortcuts ?? {}) as Record<string, { id: number; name: string; running?: boolean }>);
+  const reloadId = host.eid("button.reload_shortcuts");
+  const hasWetNum = hasValue(host.st(host.eid("number.wetness_level")));
   return html`
     ${shortcuts.length
       ? html`<section class="group">
-          <h3 class="group-title">${host.t("group.shortcuts")}</h3>
+          <div class="group-head">
+            <h3 class="group-title">${host.t("group.shortcuts")}</h3>
+            ${reloadId && host.st(reloadId)?.state !== "unavailable"
+              ? html`<button class="text-button" aria-label=${host.label(reloadId)} title=${host.label(reloadId)} @click=${() => host.press(reloadId)}>
+                  <ha-icon icon="mdi:refresh"></ha-icon>
+                </button>`
+              : nothing}
+          </div>
           <div class="chips">
             ${shortcuts.map((s) => html`<button class="chip ${s.running ? "active" : ""}" @click=${() => host.startShortcut(s.id)}>
               <ha-icon icon="mdi:play-circle-outline"></ha-icon><span>${s.name}</span>
@@ -220,7 +239,9 @@ export function cleaningSheet(host: SheetHost) {
           </div>
         </section>`
       : nothing}
-    ${CLEANING_GROUPS.map(([title, keys]) => group(host, title, keys))}
+    ${CLEANING_GROUPS.map(([title, keys]) =>
+      group(host, title, hasWetNum ? keys.filter((k) => k !== "select.mop_pad_humidity") : keys),
+    )}
   `;
 }
 
@@ -251,7 +272,9 @@ export function roomsSheet(host: SheetHost) {
     ${customized ? nothing : html`<p class="note">${host.t("rooms.customize_off")}</p>`}
     <div class="room-list">
       ${rooms.map((room) => {
-        const keys = customized ? [...ROOM_ALWAYS, ...ROOM_CUSTOM] : ROOM_ALWAYS;
+        const hasRoomWet = hasValue(host.st(host.roomEntity(room.id, "number.wetness_level")));
+        const customKeys = hasRoomWet ? ROOM_CUSTOM.filter((k) => k !== "select.mop_pad_humidity") : ROOM_CUSTOM;
+        const keys = customized ? [...ROOM_ALWAYS, ...customKeys] : ROOM_ALWAYS;
         const key = `room-${room.id}`;
         const open = host.expanded.has(key);
         const n = orderOf(room);
@@ -285,7 +308,9 @@ export function roomsSheet(host: SheetHost) {
 export function stationSheet(host: SheetHost) {
   const drying = host.st(host.eid("sensor.drying_progress"));
   const dryingLeft = host.st(host.eid("sensor.drying_left"));
-  const actions = STATION_ACTIONS.map((k) => host.eid(k)).filter((id): id is string => !!id && host.st(id)?.state !== "unavailable");
+  const actions = STATION_ACTIONS
+    .map((key) => ({ key, id: host.eid(key) }))
+    .filter((a): a is { key: string; id: string } => !!a.id && host.st(a.id)?.state !== "unavailable");
   return html`
     ${hasValue(drying) && Number(drying.state) > 0
       ? html`<section class="group">
@@ -300,9 +325,19 @@ export function stationSheet(host: SheetHost) {
       ? html`<section class="group">
           <h3 class="group-title">${host.t("group.station_actions")}</h3>
           <div class="action-grid">
-            ${actions.map((id) => {
+            ${actions.map(({ key, id }) => {
               const st = host.st(id)!;
-              return html`<button class="action-tile" @click=${() => host.press(id)}>
+              const risky = RISKY_BUTTONS.has(key);
+              if (risky && host.confirming === id) {
+                return html`<div class="action-tile confirming">
+                  <span>${host.label(id)}</span>
+                  <div class="confirm">
+                    <button class="text-button" @click=${() => host.confirm(undefined)}>${host.t("common.cancel")}</button>
+                    <button class="text-button strong" @click=${() => { host.confirm(undefined); host.press(id); }}>${host.t("common.confirm")}</button>
+                  </div>
+                </div>`;
+              }
+              return html`<button class="action-tile" @click=${() => (risky ? host.confirm(id) : host.press(id))}>
                 <ha-state-icon .hass=${host.hass} .stateObj=${st}></ha-state-icon>
                 <span>${host.label(id)}</span>
               </button>`;
@@ -445,7 +480,40 @@ export function recoveryMapsFromAttributes(pictures: unknown): RecoveryMapEntry[
   return entries;
 }
 
-/** Robot settings by topic, then map recovery backups and everything else the robot exposes. */
+export interface SavedFloorEntry {
+  index: number;
+  mapId?: number;
+  name: string;
+  pic: string;
+  active: boolean;
+}
+
+/** Saved floor thumbnails from `camera.*_map_N` entities paired with `vacuum.attributes.maps`. */
+function savedFloors(host: SheetHost): SavedFloorEntry[] {
+  const cams = host.res.all
+    .map((id) => {
+      const m = /^camera\..+_map_(\d+)$/.exec(id);
+      if (!m || /_wifi_map_/.test(id)) return undefined;
+      const st = host.st(id);
+      const pic = st?.attributes.entity_picture;
+      return typeof pic === "string" && pic ? { index: Number(m[1]), id, pic } : undefined;
+    })
+    .filter((c): c is { index: number; id: string; pic: string } => !!c)
+    .sort((a, b) => a.index - b.index);
+  if (cams.length < 2) return [];
+  const maps = Array.isArray(host.vacuum?.attributes.maps) ? (host.vacuum!.attributes.maps as Array<Record<string, any>>) : [];
+  const curName = String(host.vacuum?.attributes.selected_map ?? host.st(host.eid("select.selected_map"))?.state ?? "");
+  const curId = Number(host.vacuum?.attributes.selected_map_id);
+  return cams.map((c) => {
+    const meta = maps.find((m) => Number(m.index) === c.index) ?? maps[c.index - 1];
+    const name = String(meta?.custom_name || meta?.name || host.label(c.id));
+    const mapId = meta && Number.isFinite(Number(meta.id)) ? Number(meta.id) : undefined;
+    const active = (Number.isFinite(curId) && mapId === curId) || (!!curName && name === curName);
+    return { index: c.index, mapId, name, pic: c.pic, active };
+  });
+}
+
+/** Robot settings by topic, then saved floors, map recovery backups and everything else the robot exposes. */
 export function settingsSheet(host: SheetHost) {
   const extraControls: string[] = [];
   const extraSensors: string[] = [];
@@ -459,6 +527,7 @@ export function settingsSheet(host: SheetHost) {
   }
   const schedule = (host.vacuum?.attributes.schedule ?? []) as Array<{ id: number; enabled: boolean; time: string; repeats: string }>;
   const hasTempMap = !!host.vacuum?.attributes.has_temporary_map && host.canManageTempMap;
+  const floors = savedFloors(host);
   const recoveries = recoveryMapsFromAttributes(host.mapCamera?.attributes.recovery_map_picture);
   const currentMapId = Number(host.vacuum?.attributes.selected_map_id ?? host.mapCamera?.attributes.saved_map_id);
   const canRestore = host.canRestoreMap && Number.isFinite(currentMapId) && currentMapId > 0;
@@ -473,7 +542,21 @@ export function settingsSheet(host: SheetHost) {
           </div>
         </div>`
       : nothing}
-    ${SETTINGS_GROUPS.map(([title, keys]) => group(host, title, keys))}
+    ${SETTINGS_GROUPS.map(([title, keys]) => group(host, title, keys, (k) => (RISKY_BUTTONS.has(k) ? { confirm: true } : {})))}
+    ${floors.length
+      ? html`<section class="group">
+          <h3 class="group-title">${host.t("group.saved_floors")}</h3>
+          <div class="floor-grid">
+            ${floors.map((f) => html`<button class="floor-card ${f.active ? "active" : ""}" aria-pressed=${f.active ? "true" : "false"} @click=${() => !f.active && host.selectFloor(f.name, f.mapId)}>
+              <img src=${f.pic} alt=${f.name} loading="lazy" />
+              <div class="floor-meta">
+                <span class="floor-name">${f.name}</span>
+                ${f.active ? html`<span class="floor-badge">${host.t("map.active_floor")}</span>` : nothing}
+              </div>
+            </button>`)}
+          </div>
+        </section>`
+      : nothing}
     ${recoveries.length
       ? html`<section class="group">
           <h3 class="group-title">${host.t("group.map_recovery")}</h3>

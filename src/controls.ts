@@ -169,7 +169,13 @@ export function numberInput(host: Host, st: HassEntity, name: string) {
   const value = Number.isFinite(rawValue) ? Math.min(max, Math.max(min, rawValue)) : min;
   const unit = st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : "";
   const digits = String(step).split(".")[1]?.length ?? 0;
-  const shown = Number.isFinite(value) ? `${value.toFixed(digits)}${unit}` : st.state;
+  const isWetness = /_wetness_level$/.test(st.entity_id) && min === 1 && max === 32;
+  const wetBand = isWetness ? (value <= 5 ? "wetness.dry" : value <= 26 ? "wetness.moist" : "wetness.wet") : undefined;
+  const shown = Number.isFinite(value)
+    ? wetBand
+      ? `${host.t(wetBand)} · ${value.toFixed(digits)}`
+      : `${value.toFixed(digits)}${unit}`
+    : st.state;
   if ((max - min) / step > 15) {
     return html`<div class="slider">
       <input
@@ -181,7 +187,7 @@ export function numberInput(host: Host, st: HassEntity, name: string) {
         aria-label=${name}
         @input=${(e: Event) => host.stepNumber(st.entity_id, Number((e.target as HTMLInputElement).value))}
       />
-      <span class="slider-value">${shown}</span>
+      <span class="slider-value ${isWetness ? "wide" : ""}">${shown}</span>
     </div>`;
   }
   const set = (v: number) => host.stepNumber(st.entity_id, Math.min(max, Math.max(min, Math.round(v / step) * step)));

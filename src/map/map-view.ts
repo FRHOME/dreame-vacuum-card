@@ -81,6 +81,8 @@ export class DreameCardMap extends LitElement {
     showPath: { attribute: false },
     showRestrictions: { attribute: false },
     showLabels: { attribute: false },
+    simplifyMap: { attribute: false },
+    currentRoom: { attribute: false },
     furniture: { attribute: false },
     carpets: { attribute: false },
     obstacles: { attribute: false },
@@ -104,6 +106,9 @@ export class DreameCardMap extends LitElement {
   declare showPath: boolean;
   declare showRestrictions: boolean;
   declare showLabels: boolean;
+  declare simplifyMap: boolean;
+  /** Segment id of the room currently being cleaned, if any. */
+  declare currentRoom?: number;
   /** Furniture and carpets to draw (mm); empty to hide them. */
   declare furniture: Furniture[];
   declare carpets: number[][];
@@ -135,6 +140,7 @@ export class DreameCardMap extends LitElement {
     this.showPath = true;
     this.showRestrictions = true;
     this.showLabels = true;
+    this.simplifyMap = true;
     this.furniture = [];
     this.carpets = [];
     this.obstacles = [];
@@ -500,10 +506,25 @@ export class DreameCardMap extends LitElement {
       fill: var(--primary-text-color);
       opacity: 0.55;
     }
+    .smooth .walls {
+      opacity: 0.72;
+      stroke: var(--primary-text-color);
+      stroke-opacity: 0.35;
+      stroke-width: 0.6;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+    }
     .room {
       fill: var(--room-color);
       opacity: 0.4;
       transition: opacity var(--ha-animation-duration-fast, 150ms) ease-in-out;
+    }
+    .smooth .room {
+      stroke: var(--card-background-color, #fff);
+      stroke-opacity: 0.75;
+      stroke-width: 1.25;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
     }
     :host([mode="rooms"]) .room {
       opacity: 0.22;
@@ -516,7 +537,26 @@ export class DreameCardMap extends LitElement {
       opacity: 0.08;
     }
     .room.current {
-      opacity: 0.6;
+      opacity: 0.72;
+      stroke: var(--map-accent);
+      stroke-opacity: 0.9;
+      stroke-width: 2;
+      stroke-linejoin: round;
+      vector-effect: non-scaling-stroke;
+      animation: room-pulse 2.2s ease-in-out infinite;
+    }
+    @keyframes room-pulse {
+      0%, 100% { opacity: 0.78; }
+      50% { opacity: 0.48; }
+    }
+    .label .live-dot {
+      flex: none;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--success-color, #43a047);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--success-color, #43a047) 35%, transparent);
+      animation: room-pulse 1.6s ease-in-out infinite;
     }
     /* Cleaning path: white, like the Dreame app; themes can change it with --dreame-card-path-color */
     .path {
@@ -796,8 +836,11 @@ export class DreameCardMap extends LitElement {
       outline-offset: 1px;
     }
     @media (prefers-reduced-motion: reduce) {
-      .room {
+      .room,
+      .room.current,
+      .label .live-dot {
         transition: none;
+        animation: none;
       }
     }
   `;
@@ -839,13 +882,14 @@ export class DreameCardMap extends LitElement {
     const sel = new Set(this.selected);
     const hidden = new Set(this.rooms.filter((r) => r.hidden).map((r) => r.id));
     const poly = (pts: number[]) => pts.join(" ");
+    const smooth = this.simplifyMap;
     return svg`
-      <g transform="scale(${ps})" shape-rendering="crispEdges">
-        <path class="floor" d=${m.floor}></path>
+      <g transform="scale(${ps})" class=${smooth ? "smooth" : ""} shape-rendering=${smooth ? "geometricPrecision" : "crispEdges"}>
+        <path class="floor" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothFloor : m.floor}></path>
         ${m.segments.map(
-          (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" d=${s.d}></path>`,
+          (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${s.id === this.currentRoom ? "current" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? s.smoothD : s.d}></path>`,
         )}
-        <path class="walls" d=${m.walls}></path>
+        <path class="walls" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothWalls : m.walls}></path>
       </g>
       ${this._extras(m)}
       ${this.showRestrictions
@@ -961,10 +1005,11 @@ export class DreameCardMap extends LitElement {
           if (model.kind === "image" && !order) return nothing;
           const rotated = this.rotation % 180 ? at.size?.[1] : at.size?.[0];
           const roomPx = rotated ? rotated * scale : 999;
-          const showName = roomPx > 70;
+          const isCurrent = room.id === this.currentRoom;
+          const showName = roomPx > 46 || isCurrent;
           const icon = room.icon && /^mdi:[a-z0-9-]+$/.test(room.icon) ? room.icon : "mdi:home-outline";
           return html`<div class="label ${showName || order ? "" : "icon-only"}" style="left:${sx}px;top:${sy}px;--room-color:${roomColor(room.id)}">
-            ${order ? html`<span class="order">${order}</span>` : html`<ha-icon icon=${escapeAttr(icon)}></ha-icon>`}
+            ${order ? html`<span class="order">${order}</span>` : isCurrent ? html`<span class="live-dot"></span>` : html`<ha-icon icon=${escapeAttr(icon)}></ha-icon>`}
             ${showName ? html`<span class="name">${room.name}</span>` : nothing}
           </div>`;
         })
