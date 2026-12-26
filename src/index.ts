@@ -23,7 +23,7 @@ import {
   supportsFeature,
 } from "./features";
 
-const MAP_TYPE = "dreame-card-map";
+const MAP_TYPE = "frhome-dreame-card-map";
 
 /** Defines every element in the registry in use now, once. */
 function define() {
@@ -56,21 +56,21 @@ w.customCards = w.customCards || [];
 if (!w.customCards.some((c: { type: string }) => c.type === CARD_TYPE)) {
   w.customCards.push({
     type: CARD_TYPE,
-    name: "Dreame Card",
-    description: "Map, cleaning, station and maintenance of Dreame robots (dreame-vacuum integration).",
+    name: "FRHOME Dreame Card",
+    description: "FRHOME fork (L40 Ultra AE / Gen5): interactive vector map, cleaning, station, obstacles and maintenance.",
     preview: true,
-    documentationURL: "https://github.com/fabioscarparo/dreame-vacuum-card",
+    documentationURL: "https://github.com/FRHOME/dreame-vacuum-card",
   });
 }
 
 // Tile card features, offered for the robot's vacuum entity
 w.customCardFeatures = w.customCardFeatures || [];
 for (const feature of [
-  { type: FEATURE_ROOMS, name: "Dreame Card rooms", configurable: false },
-  { type: FEATURE_SETTING, name: "Dreame Card setting", configurable: true },
-  { type: FEATURE_STATION, name: "Dreame Card station", configurable: true },
+  { type: FEATURE_ROOMS, name: "FRHOME Dreame Card rooms", configurable: false },
+  { type: FEATURE_SETTING, name: "FRHOME Dreame Card setting", configurable: true },
+  { type: FEATURE_STATION, name: "FRHOME Dreame Card station", configurable: true },
 ]) {
   if (!w.customCardFeatures.some((f: { type: string }) => f.type === feature.type)) w.customCardFeatures.push({ ...feature, supported: supportsFeature });
 }
 
-console.info(`%c DREAME-CARD %c ${VERSION} `, "color: #fff; background: #009688; font-weight: 500", "");
+console.info(`%c FRHOME-DREAME-CARD %c ${VERSION} `, "color: #fff; background: #009688; font-weight: 500", "");

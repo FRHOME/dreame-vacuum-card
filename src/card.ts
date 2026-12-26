@@ -47,8 +47,8 @@ import { ALL_MODES, type CardConfig, type HassEntity, type HomeAssistant, type M
 
 declare const __VERSION__: string;
 export const VERSION = typeof __VERSION__ !== "undefined" ? __VERSION__ : "dev";
-export const CARD_TYPE = "dreame-card";
-export const EDITOR_TYPE = "dreame-card-editor";
+export const CARD_TYPE = "frhome-dreame-card";
+export const EDITOR_TYPE = "frhome-dreame-card-editor";
 /** Where users report problems, with the bug report form preselected. */
 export const ISSUE_URL = "https://github.com/FRHOME/dreame-vacuum-card/issues/new?template=bug_report.yml";
 
@@ -1034,7 +1034,7 @@ export class DreameCard extends LitElement implements SheetHost {
       const strip = mode === "rooms" ? this._roomChips("map-rooms") : mode === "all" ? this._orderStrip() : nothing;
       const extras = this._mapExtras();
       return html`<div class="map-wrap">
-          <dreame-card-map
+          <frhome-dreame-card-map
             style=${size}
             .model=${model}
             .mode=${mode}
@@ -1063,7 +1063,7 @@ export class DreameCard extends LitElement implements SheetHost {
             @zones-change=${(e: CustomEvent) => { this._zones = e.detail.zones; this.requestUpdate(); }}
             @point-change=${(e: CustomEvent) => this._onMapTap(() => (this._point = e.detail.point))}
             @tap-undo=${() => this._undoMapTap()}
-          ></dreame-card-map>
+          ></frhome-dreame-card-map>
           ${this._targetTools("map-tools")}
           ${strip !== nothing ? strip : hint ? html`<div class="map-hint">${hint}</div>` : nothing}
         </div>

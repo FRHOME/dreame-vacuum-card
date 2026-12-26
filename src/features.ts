@@ -21,11 +21,11 @@ import { menuStyles } from "./styles";
 import { onStripPointerDown, onStripPointerMove, onStripPointerUp, onStripScroll, updateFade, wheelToHorizontal } from "./scroll";
 import type { HassEntity, HomeAssistant } from "./types";
 
-export const FEATURE_ROOMS = "dreame-card-rooms-feature";
-export const FEATURE_SETTING = "dreame-card-setting-feature";
-export const FEATURE_STATION = "dreame-card-station-feature";
-export const FEATURE_SETTING_EDITOR = "dreame-card-setting-feature-editor";
-export const FEATURE_STATION_EDITOR = "dreame-card-station-feature-editor";
+export const FEATURE_ROOMS = "frhome-dreame-card-rooms-feature";
+export const FEATURE_SETTING = "frhome-dreame-card-setting-feature";
+export const FEATURE_STATION = "frhome-dreame-card-station-feature";
+export const FEATURE_SETTING_EDITOR = "frhome-dreame-card-setting-feature-editor";
+export const FEATURE_STATION_EDITOR = "frhome-dreame-card-station-feature-editor";
 
 /** Settings the setting feature can show: select or number keys without the domain. */
 export const SETTING_KEYS = [
@@ -130,7 +130,7 @@ abstract class DreameFeature extends LitElement {
     const h = this.hass!;
     const key = [h.entities, h.devices, this.entityId];
     if (!this._res || key.some((k, i) => k !== this._resKey[i])) {
-      this._res = resolve(h, { type: "custom:dreame-card", entity: this.entityId });
+      this._res = resolve(h, { type: "custom:frhome-dreame-card", entity: this.entityId });
       this._resKey = key;
     }
     return this._res;
@@ -628,7 +628,7 @@ export class DreameStationFeatureEditor extends HTMLElement {
     const h = this._hass!;
     const key = [h.entities, h.devices, h.language, this.entityId];
     if (!this._options || key.some((k, i) => k !== this._optionsKey[i])) {
-      const res = resolve(h, { type: "custom:dreame-card", entity: this.entityId });
+      const res = resolve(h, { type: "custom:frhome-dreame-card", entity: this.entityId });
       const found: Option[] = [];
       for (const k of STATION_ACTIONS) {
         const st = h.states[res.global.get(k) ?? ""];

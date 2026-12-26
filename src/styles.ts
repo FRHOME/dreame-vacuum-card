@@ -286,7 +286,7 @@ export const cardStyles = css`
     opacity: 0.12;
     pointer-events: none;
   }
-  dreame-card-map {
+  frhome-dreame-card-map {
     width: 100%;
     max-height: 70vh;
   }
@@ -1813,7 +1813,7 @@ export const cardStyles = css`
       grid-row: 3;
     }
     /* Leaves room for Home Assistant's header and for the rows above and below the map */
-    dreame-card-map {
+    frhome-dreame-card-map {
       max-height: max(240px, calc(100vh - 280px));
     }
     .layout > .map-note {
@@ -1856,7 +1856,7 @@ export const cardStyles = css`
     :host([layout="panel"]) .layout {
       height: max(480px, calc(var(--screen-height, 100vh) - var(--ha-space-3, 12px) - var(--safe-area-inset-bottom, 0px)));
     }
-    :host([layout="panel"]) dreame-card-map {
+    :host([layout="panel"]) frhome-dreame-card-map {
       max-height: 100%;
     }
   }

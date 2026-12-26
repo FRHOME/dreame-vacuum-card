@@ -5,6 +5,7 @@ Every release of Dreame Card, newest first. Each one is also published as a [Git
 ## [0.1.13] - 2026-12-26
 
 ### Features
+- **FRHOME fork identity**: registered as **FRHOME Dreame Card** (`custom:frhome-dreame-card`) with `frhome-dreame-card-*` tile features so it can run side-by-side with the upstream card without element collisions.
 - **Dreame L40 Ultra AE & Gen5 entity support**: grouped `switch.auto_add_detergent` (Station > Mop washing), `switch.gap_cleaning_extension` and `switch.mopping_under_furnitures` (Cleaning > Mopping), `button.start_recleaning` (Cleaning > Route), `sensor.relocation_status` and `sensor.mapping_time` (Settings > Map), `sensor.task_type` and `sensor.stream_status` (Settings > System), and robot firmware version in Settings > About.
 - **Smooth sliders for medium-range numbers**: `wetness_level` (1-32), `self_clean_area`, and `self_clean_time` now render as interactive sliders with live value preview instead of one-by-one steppers.
 - **Ignore/unignore obstacles from the card**: toggle obstacle ignore status directly from the map obstacle popover and the History obstacle gallery via `dreame_vacuum.vacuum_set_obstacle_ignore`.
