@@ -1,0 +1,50 @@
+# Checks upstream fabioscarparo/dreame-vacuum-card daily for new releases or commits,
+# evaluates their usefulness for our FRHOME fork (Dreame L40 Ultra AE, FR), simulates
+# merge conflicts, and opens a single deduplicated GitHub Issue to help decide whether
+# to cherry-pick or merge the upstream changes.
+name: Watch Upstream Releases
+
+on:
+  schedule:
+    # Every day at 08:00 UTC (09:00 / 10:00 Paris)
+    - cron: "0 8 * * *"
+  workflow_dispatch:
+    inputs:
+      force_issue:
+        description: "Créer une issue même si une issue existe déjà pour cette version"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check-upstream:
+    name: Analyze upstream changes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout FRHOME fork (full history)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Fetch upstream main
+        run: |
+          git remote add upstream https://github.com/fabioscarparo/dreame-vacuum-card.git
+          git fetch upstream main --no-tags
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Analyze upstream delta and report
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          UPSTREAM_REPO: fabioscarparo/dreame-vacuum-card
+          UPSTREAM_REF: upstream/main
+          FORCE_ISSUE: ${{ github.event.inputs.force_issue || 'false' }}
+        run: node scripts/upstream-watch.mjs
