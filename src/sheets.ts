@@ -56,6 +56,8 @@ export interface SheetHost extends Host {
   canManageTempMap: boolean;
   saveTemporaryMap(): void;
   discardTemporaryMap(): void;
+  /** True when the dedicated Scheduler sheet is active (avoids duplicating Dreame schedules in Settings). */
+  hasScheduler?: boolean;
   /** Remote control: the direction held now, and whether it goes fast. */
   remoteDir?: RemoteDir;
   remoteFast: boolean;
@@ -588,13 +590,13 @@ export function settingsSheet(host: SheetHost) {
           </div>
         </section>`
       : nothing}
-    ${schedule.length
+    ${schedule.length && !host.hasScheduler
       ? html`<section class="group">
           <h3 class="group-title">${host.t("group.schedule")} <span class="muted">· ${host.t("common.read_only")}</span></h3>
           <div class="group-rows">
             ${schedule.map((s) => html`<div class="row">
               <div class="row-head"><ha-icon class="row-icon" icon=${s.enabled ? "mdi:calendar-clock" : "mdi:calendar-remove-outline"}></ha-icon><span class="row-name">${s.time}</span></div>
-              <span class="row-value">${weekdays(host, s.repeats)}</span>
+              <span class="row-value">${formatWeekdaysMask(host.hass.locale?.language, s.repeats)}</span>
             </div>`)}
           </div>
         </section>`
@@ -644,10 +646,10 @@ function aboutGroup(host: SheetHost) {
   </section>`;
 }
 
-/** Weekday names of a schedule's "0111110" mask (Sunday first, as the integration sends it). */
-function weekdays(host: Host, mask: string): string {
+/** Weekday names of a Dreame schedule's "0111110" mask (Sunday first, as the integration sends it). */
+export function formatWeekdaysMask(language: string | undefined, mask: string): string {
   if (!/^[01]{7}$/.test(mask ?? "")) return String(mask ?? "");
-  const fmt = new Intl.DateTimeFormat(host.hass.locale?.language || "en", { weekday: "short" });
+  const fmt = new Intl.DateTimeFormat(language || "en", { weekday: "short" });
   // 2023-01-01 was a Sunday
   return [...mask].map((c, i) => (c === "1" ? fmt.format(new Date(2023, 0, 1 + i)) : "")).filter(Boolean).join(", ");
 }

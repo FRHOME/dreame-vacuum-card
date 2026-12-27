@@ -47,11 +47,11 @@ const baseStyles = css`
   :host {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
     height: var(--feature-height, 42px);
-    --accent: var(--feature-color, var(--state-vacuum-active-color, var(--teal-color, #009688)));
-    --radius: var(--feature-border-radius, var(--ha-border-radius-lg, 12px));
-    font-family: var(--ha-font-family-body, Roboto, Noto, sans-serif);
+    --accent: var(--feature-color, var(--primary-color, #0A84FF));
+    --radius: var(--feature-border-radius, 14px);
+    font-family: var(--primary-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", Roboto, sans-serif);
     color: var(--primary-text-color);
     -webkit-font-smoothing: antialiased;
   }
@@ -63,33 +63,28 @@ const baseStyles = css`
     margin: 0;
     padding: 0;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 100ms ease, background 150ms ease;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
   }
   button:disabled {
     cursor: not-allowed;
-    color: var(--disabled-text-color, #bdbdbd);
+    color: var(--disabled-text-color, rgba(235, 235, 245, 0.30));
   }
   button:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
-  /* Neutral fill of the native features: --disabled-color at 0.2 */
   .tinted {
     position: relative;
     overflow: hidden;
-  }
-  .tinted::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
-    transition: opacity 180ms ease-in-out;
-    pointer-events: none;
+    background: var(--maison-fill, rgba(118, 118, 128, 0.20));
   }
   @media (hover: hover) and (pointer: fine) {
-    .tinted:hover:not(:disabled)::before {
-      opacity: 0.3;
+    .tinted:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--primary-text-color, #fff) 8%, var(--maison-fill, rgba(118, 118, 128, 0.20)));
     }
   }
   .tinted > * {
@@ -284,11 +279,8 @@ export class DreameRoomsFeature extends DreameFeature {
         color: var(--secondary-text-color);
       }
       .room.on {
-        color: var(--text-primary-color, #fff);
-      }
-      .room.on::before {
         background: var(--accent);
-        opacity: 1;
+        color: #fff;
       }
       .order {
         min-width: 18px;

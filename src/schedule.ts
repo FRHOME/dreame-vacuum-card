@@ -7,8 +7,10 @@
 // and no 255-character limit.
 
 import { html, nothing, type TemplateResult } from "lit";
+import { wetnessBandKey } from "./controls";
 import { smartRoomIcon } from "./entities";
-import { roomColor } from "./map/map-view";
+import { roomColor, type RoomInfo } from "./map/map-view";
+import { formatWeekdaysMask } from "./sheets";
 import type { StringKey } from "./localize";
 import type { HassEntity, HomeAssistant } from "./types";
 
@@ -65,6 +67,7 @@ export type TranslateFn = (key: StringKey, vars?: Record<string, string | number
 export interface ScheduleHost {
   hass: HomeAssistant;
   vacuum?: HassEntity;
+  rooms: RoomInfo[];
   t: TranslateFn;
   st(id?: string): HassEntity | undefined;
   value(id: string): string | undefined;
@@ -72,12 +75,13 @@ export interface ScheduleHost {
   scheduleScript?: string;
   alarmEntity?: string;
   alarmMotionBypassEntity?: string;
+  alarmMotionSuspendedEntity?: string;
   schedules: ScheduleEntry[];
   schedulesLoading: boolean;
   scheduleSaving: boolean;
   scheduleDraft?: { uid?: string; enabled: boolean; config: ScheduleConfig };
   confirming?: string;
-  confirmAction(key: string, run: () => void): void;
+  confirm(id: string | undefined): void;
   startNewSchedule(): void;
   editSchedule(entry: ScheduleEntry): void;
   cancelScheduleEdit(): void;
@@ -285,8 +289,7 @@ function presetDescription(cfg: ScheduleConfig, t: TranslateFn): string {
 }
 
 function wetnessLabel(v: number, t: TranslateFn): string {
-  const band = v <= 10 ? t("wetness.dry") : v <= 22 ? t("wetness.moist") : t("wetness.wet");
-  return `${band} · ${v}`;
+  return `${t(wetnessBandKey(v))} · ${v}`;
 }
 
 /** Auto-discovers a Dreame planning `local_todo` entity when none is explicitly configured. */
@@ -307,7 +310,14 @@ export function discoverAlarmMotionBypass(hass: HomeAssistant, configured?: stri
   if (hass.states["input_boolean.dreame_ignorer_mouvement_si_alarme_active"]) {
     return "input_boolean.dreame_ignorer_mouvement_si_alarme_active";
   }
-  return Object.keys(hass.states).find((id) => id.startsWith("input_boolean.") && /dreame.*mouvement|dreame.*motion/i.test(id));
+  return Object.keys(hass.states).find((id) => id.startsWith("input_boolean.") && /dreame.*(ignorer|bypass).*(mouvement|motion)/i.test(id));
+}
+
+export function discoverAlarmMotionSuspended(hass: HomeAssistant): string | undefined {
+  if (hass.states["input_boolean.dreame_alarme_mouvement_suspendu"]) {
+    return "input_boolean.dreame_alarme_mouvement_suspendu";
+  }
+  return Object.keys(hass.states).find((id) => id.startsWith("input_boolean.") && /dreame.*(suspendu|suspended)/i.test(id));
 }
 
 export function discoverAlarmEntity(hass: HomeAssistant, configured?: string): string | undefined {
@@ -350,7 +360,7 @@ export function scheduleSheet(host: ScheduleHost): TemplateResult {
   const bypassId = host.alarmMotionBypassEntity;
   const bypassSt = host.st(bypassId);
   const bypassOn = bypassId ? (host.value(bypassId) ?? bypassSt?.state) === "on" : false;
-  const suspended = host.st("input_boolean.dreame_alarme_mouvement_suspendu")?.state === "on";
+  const suspended = host.st(host.alarmMotionSuspendedEntity)?.state === "on";
   const nativeSchedules: any[] = Array.isArray(host.vacuum?.attributes.schedule) ? host.vacuum!.attributes.schedule : [];
 
   if (!entity) {
@@ -360,7 +370,7 @@ export function scheduleSheet(host: ScheduleHost): TemplateResult {
         <div class="sched-empty-title">${t("schedule.not_configured")}</div>
         <div class="muted">${t("schedule.not_configured_hint")}</div>
       </div>
-      ${nativeSchedulesSection(t, nativeSchedules)}
+      ${nativeSchedulesSection(host, t, nativeSchedules)}
     </div>`;
   }
 
@@ -417,7 +427,7 @@ export function scheduleSheet(host: ScheduleHost): TemplateResult {
             </div>`}
     </div>
 
-    ${nativeSchedulesSection(t, nativeSchedules)}
+    ${nativeSchedulesSection(host, t, nativeSchedules)}
   `;
 }
 
@@ -462,17 +472,19 @@ function scheduleCard(host: ScheduleHost, entry: ScheduleEntry, t: TranslateFn):
   </div>`;
 }
 
-function nativeSchedulesSection(t: TranslateFn, nativeSchedules: any[]): TemplateResult | typeof nothing {
+function nativeSchedulesSection(host: ScheduleHost, t: TranslateFn, nativeSchedules: any[]): TemplateResult | typeof nothing {
   if (!nativeSchedules.length) return nothing;
+  const lang = host.hass.locale?.language || host.hass.language;
   return html`<div class="group">
     <div class="group-title">${t("schedule.native_title")}</div>
     <div class="group-rows">
       ${nativeSchedules.map((s: any, idx: number) => {
         const timeStr = s.time ?? (s.hour !== undefined ? `${String(s.hour ?? 0).padStart(2, "0")}:${String(s.minute ?? 0).padStart(2, "0")}` : `#${idx + 1}`);
+        const daysStr = typeof s.repeats === "string" && s.repeats ? formatWeekdaysMask(lang, s.repeats) : "";
         return html`<div class="row sched-row">
-          <ha-icon class="sched-row-icon" icon="mdi:cellphone-link"></ha-icon>
+          <ha-icon class="sched-row-icon" icon=${s.enabled === false ? "mdi:calendar-remove-outline" : "mdi:cellphone-link"}></ha-icon>
           <div class="sched-row-text">
-            <span class="sched-row-label">${timeStr}</span>
+            <span class="sched-row-label">${timeStr}${daysStr ? ` · ${daysStr}` : ""}</span>
             <span class="sched-row-sub">${t("schedule.native_sub")}</span>
           </div>
           <span class="row-value">${s.enabled === false ? t("common.off") : t("common.on")}</span>
@@ -486,10 +498,14 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
   const c = draft.config;
   const floors = availableFloors(host.vacuum);
   const activeFloor = c.floor || floors[0] || "";
-  const floorRooms = roomsForFloor(host.vacuum, activeFloor);
+  const currentFloor = String(host.vacuum?.attributes.selected_map ?? "");
+  const hiddenIds = new Set(activeFloor === currentFloor ? host.rooms.filter((r) => r.hidden).map((r) => r.id) : []);
+  const floorRooms = roomsForFloor(host.vacuum, activeFloor).filter((r) => !hiddenIds.has(r.id));
   const shortcuts = Object.values((host.vacuum?.attributes.shortcuts ?? {}) as Record<string, { id: number; name: string }>);
   const isMopping = c.cleaning_mode === "mopping" || c.cleaning_mode === "sweeping_and_mopping" || c.cleaning_mode === "mopping_after_sweeping";
-  const canSave = !host.scheduleSaving && c.days.length > 0 && (c.target !== "rooms" || c.rooms.length > 0) && (c.target !== "shortcut" || c.shortcut !== null);
+  const missingDays = c.days.length === 0;
+  const missingRooms = c.target === "rooms" && c.rooms.length === 0;
+  const canSave = !host.scheduleSaving && !missingDays && !missingRooms && (c.target !== "shortcut" || c.shortcut !== null);
   const delKey = `sched-del-${draft.uid}`;
   const confirmingDel = host.confirming === delKey;
 
@@ -732,6 +748,9 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
     </div>
 
     <!-- Actions -->
+    ${missingDays || missingRooms
+      ? html`<p class="sched-hint">${t(missingDays ? "schedule.hint_days" : "schedule.hint_rooms")}</p>`
+      : nothing}
     <div class="sched-footer">
       <button type="button" class="button primary" ?disabled=${!canSave} @click=${() => host.saveScheduleDraft()}>
         <ha-icon icon="mdi:content-save-outline"></ha-icon><span>${t("schedule.save")}</span>
@@ -742,10 +761,17 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
           </button>`
         : nothing}
       ${draft.uid
-        ? html`<button type="button" class="button danger ${confirmingDel ? "confirming" : ""}"
-            @click=${() => host.confirmAction(delKey, () => void host.deleteSchedule({ uid: draft.uid!, summary: "", enabled: draft.enabled, config: c }))}>
-            <ha-icon icon="mdi:delete-outline"></ha-icon><span>${t(confirmingDel ? "common.confirm" : "schedule.delete")}</span>
-          </button>`
+        ? confirmingDel
+          ? html`<button type="button" class="button" @click=${() => host.confirm(undefined)}>
+                <span>${t("common.cancel")}</span>
+              </button>
+              <button type="button" class="button danger confirming"
+                @click=${() => { host.confirm(undefined); void host.deleteSchedule({ uid: draft.uid!, summary: "", enabled: draft.enabled, config: c }); }}>
+                <ha-icon icon="mdi:delete-outline"></ha-icon><span>${t("common.confirm")}</span>
+              </button>`
+          : html`<button type="button" class="button danger" @click=${() => host.confirm(delKey)}>
+                <ha-icon icon="mdi:delete-outline"></ha-icon><span>${t("schedule.delete")}</span>
+              </button>`
         : nothing}
     </div>
   `;

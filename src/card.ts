@@ -48,6 +48,7 @@ import {
   defaultScheduleConfig,
   discoverAlarmEntity,
   discoverAlarmMotionBypass,
+  discoverAlarmMotionSuspended,
   discoverScheduleEntity,
   discoverScheduleScript,
   nextScheduledRun,
@@ -178,6 +179,8 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
   scheduleDraft?: { uid?: string; enabled: boolean; config: ScheduleConfig };
   private _scheduleKey?: string;
   private _scheduleReq = 0;
+  private _clockTimer?: ReturnType<typeof setInterval>;
+  private _roomsCache?: { vacuum?: HassEntity; segments?: unknown; visKey: string; rooms: RoomInfo[] };
 
   // ---------------------------------------------------------------- config and hass
 
@@ -188,14 +191,17 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       throw new Error(`modes must be a list of: ${ALL_MODES.join(", ")}`);
     }
     const targetChanged = !!this._config && (this._config.device_id !== config.device_id || this._config.entity !== config.entity);
+    const schedChanged = !!this._config && this._config.schedule_entity !== config.schedule_entity;
     this._config = { ...config };
     this._mode = config.default_mode && ALL_MODES.includes(config.default_mode) ? config.default_mode : (config.modes?.[0] ?? "all");
     if (targetChanged) this._resetRobotState();
+    if (schedChanged) this._scheduleKey = undefined;
     if (config.color) this.style.setProperty("--card-accent", colorVar(config.color));
     else this.style.removeProperty("--card-accent");
     if (this._hass) {
       this.res = resolve(this._hass, this._config);
       this._syncMap();
+      this._syncSchedules(schedChanged);
     }
     this.requestUpdate();
   }
@@ -231,6 +237,14 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     this._imageLoading = undefined;
     this._imageModel = undefined;
     this._extrasCache = undefined;
+    this._roomsCache = undefined;
+    this.schedules = [];
+    this.schedulesLoading = false;
+    this.scheduleSaving = false;
+    this.scheduleDraft = undefined;
+    this._scheduleKey = undefined;
+    this._scheduleReq++;
+    this._syncClockTimer();
     this._loader.reset();
   }
 
@@ -297,7 +311,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
   /** True when something the card shows differs between two hass objects. */
   private _changed(old: HomeAssistant, hass: HomeAssistant): boolean {
     if (displayChanged(old, hass) || old.themes !== hass.themes) return true;
-    const extra = [this.scheduleEntity, this.alarmMotionBypassEntity, this.alarmEntity, "input_boolean.dreame_alarme_mouvement_suspendu"];
+    const extra = [this.scheduleEntity, this.alarmMotionBypassEntity, this.alarmEntity, this.alarmMotionSuspendedEntity];
     if (extra.some((id) => !!id && old.states[id] !== hass.states[id])) return true;
     return this.res.all.some((id) => old.states[id] !== hass.states[id]) || (!!this.res.vacuum && old.states[this.res.vacuum] !== hass.states[this.res.vacuum]);
   }
@@ -307,6 +321,10 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     super.disconnectedCallback();
     document.removeEventListener("visibilitychange", this._onVisibility);
     window.removeEventListener("resize", this._measureScreen);
+    if (this._clockTimer !== undefined) {
+      clearInterval(this._clockTimer);
+      this._clockTimer = undefined;
+    }
     // Out of the page the sheet would lose its place on top: close it
     if (this._sheet) this._closeSheet();
     unlockPage(this);
@@ -634,8 +652,27 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     return this._hass ? discoverAlarmEntity(this._hass, this._config?.alarm_entity) : undefined;
   }
 
+  get hasScheduler(): boolean {
+    return !!this.scheduleEntity;
+  }
+
   get alarmMotionBypassEntity(): string | undefined {
     return this._hass ? discoverAlarmMotionBypass(this._hass, this._config?.alarm_motion_bypass_entity) : undefined;
+  }
+
+  get alarmMotionSuspendedEntity(): string | undefined {
+    return this._hass ? discoverAlarmMotionSuspended(this._hass) : undefined;
+  }
+
+  /** Refreshes the next-run pill once a minute while enabled schedules exist. */
+  private _syncClockTimer() {
+    const need = this.isConnected && this.schedules.some((s) => s.enabled);
+    if (need && this._clockTimer === undefined) {
+      this._clockTimer = setInterval(() => this.requestUpdate(), 60_000);
+    } else if (!need && this._clockTimer !== undefined) {
+      clearInterval(this._clockTimer);
+      this._clockTimer = undefined;
+    }
   }
 
   private _syncSchedules(force = false) {
@@ -663,6 +700,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
         .map((it) => parseScheduleItem(it, floor))
         .filter((e): e is ScheduleEntry => !!e);
       this.schedules = sortSchedules(parsed);
+      this._syncClockTimer();
     } catch {
       // Keep last known schedules on transient WS error
     } finally {
@@ -712,7 +750,8 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     if (!entity || !draft || !hass || this.scheduleSaving) return;
     this.scheduleSaving = true;
     this.requestUpdate();
-    const cfg = draft.config;
+    const fallbackFloor = String(this.vacuum?.attributes.selected_map ?? "");
+    const cfg: ScheduleConfig = { ...draft.config, floor: draft.config.floor || fallbackFloor };
     const t = (k: StringKey, v?: Record<string, string | number>) => this.t(k, v);
     const summary = buildScheduleSummary(cfg, targetDescription(cfg, this.vacuum, t), t);
     const description = JSON.stringify(cfg);
@@ -786,17 +825,6 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const domain = id.split(".")[0] || "switch";
     this._optimistic(id, next ? "on" : "off");
     this._call(domain, next ? "turn_on" : "turn_off", { entity_id: id });
-  }
-
-  /** Two-tap confirmation guard for destructive actions (e.g. deleting a schedule). */
-  confirmAction(key: string, run: () => void) {
-    if (this.confirming === key) {
-      this.confirming = undefined;
-      run();
-    } else {
-      this.confirming = key;
-    }
-    this.requestUpdate();
   }
 
   async testSchedule(cfg: ScheduleConfig) {
@@ -949,10 +977,22 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     this.requestUpdate();
   }
 
-  /** Rooms of the selected map, with name, icon and visibility. */
+  /** Rooms of the selected map, with name, icon and visibility (memoized to avoid redundant map re-renders). */
   get rooms(): RoomInfo[] {
-    const fallback = this._loader.map?.segments.map((s) => ({ id: s.id, name: s.name ?? `#${s.id}` }));
-    return listRooms(this._hass!, this.res, fallback);
+    const vac = this.vacuum;
+    const segs = this._loader.map?.segments;
+    let visKey = "";
+    for (const [id, map] of this.res.rooms) {
+      const visId = map.get("select.visibility");
+      if (visId) visKey += `${id}:${this._hass?.states[visId]?.state ?? ""};`;
+    }
+    if (this._roomsCache && this._roomsCache.vacuum === vac && this._roomsCache.segments === segs && this._roomsCache.visKey === visKey) {
+      return this._roomsCache.rooms;
+    }
+    const fallback = segs?.map((s) => ({ id: s.id, name: s.name ?? `#${s.id}` }));
+    const rooms = listRooms(this._hass!, this.res, fallback);
+    this._roomsCache = { vacuum: vac, segments: segs, visKey, rooms };
+    return rooms;
   }
 
   // ---------------------------------------------------------------- map model
@@ -1725,7 +1765,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
             ${name === "remote"
               ? nothing
               : html`<div class="dialog-tabs" role="tablist">
-                  ${tabs.map((s) => html`<button class="chip" role="tab" aria-selected=${s.name === name ? "true" : "false"} aria-pressed=${s.name === name ? "true" : "false"} @click=${() => this._openSheet(s.name)}>
+                  ${tabs.map((s) => html`<button class="chip" role="tab" aria-selected=${s.name === name ? "true" : "false"} @click=${() => this._openSheet(s.name)}>
                     <ha-icon icon=${s.icon}></ha-icon><span>${this.t(`sheet.${s.name}` as StringKey)}</span>
                   </button>`)}
                 </div>`}

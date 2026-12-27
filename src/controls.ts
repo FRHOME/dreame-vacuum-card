@@ -157,6 +157,11 @@ function toggle(host: Host, st: HassEntity, name: string) {
   ><span class="toggle-thumb"></span></button>`;
 }
 
+/** Maps the Dreame 1-32 wetness scale onto localized Dry / Moist / Wet labels (shared by card & scheduler). */
+export function wetnessBandKey(value: number): "wetness.dry" | "wetness.moist" | "wetness.wet" {
+  return value <= 10 ? "wetness.dry" : value <= 22 ? "wetness.moist" : "wetness.wet";
+}
+
 /** Stepper for short ranges (up to 15 steps), slider for medium and long ones (e.g. wetness 1-32, volume). */
 export function numberInput(host: Host, st: HassEntity, name: string) {
   const rawMin = Number(st.attributes.min ?? 0);
@@ -170,7 +175,7 @@ export function numberInput(host: Host, st: HassEntity, name: string) {
   const unit = st.attributes.unit_of_measurement ? ` ${st.attributes.unit_of_measurement}` : "";
   const digits = String(step).split(".")[1]?.length ?? 0;
   const isWetness = /_wetness_level$/.test(st.entity_id) && min === 1 && max === 32;
-  const wetBand = isWetness ? (value <= 5 ? "wetness.dry" : value <= 26 ? "wetness.moist" : "wetness.wet") : undefined;
+  const wetBand = isWetness ? wetnessBandKey(value) : undefined;
   const shown = Number.isFinite(value)
     ? wetBand
       ? `${host.t(wetBand)} · ${value.toFixed(digits)}`

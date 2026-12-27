@@ -517,7 +517,7 @@ export class DreameCardMap extends LitElement {
       vector-effect: non-scaling-stroke;
     }
     .halo-mask {
-      fill: var(--maison-surface-2, color-mix(in srgb, var(--primary-text-color, #fff) 6%, var(--card-background-color, #1C1C1E)));
+      fill: var(--map-bg, var(--maison-surface-2, color-mix(in srgb, var(--primary-text-color, #fff) 6%, var(--primary-background-color, #12151E))));
     }
     .room {
       fill: var(--room-color);

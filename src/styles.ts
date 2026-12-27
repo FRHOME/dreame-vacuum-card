@@ -19,6 +19,7 @@ export const cardStyles = css`
     --tile-color: var(--state-inactive-color, #8E8E93);
     --surface: var(--card-background-color, #1C1C1E);
     --surface-2: var(--maison-surface-2, color-mix(in srgb, var(--primary-text-color, #fff) 6%, var(--surface)));
+    --map-bg: var(--maison-surface-2, color-mix(in srgb, var(--primary-text-color, #fff) 6%, var(--primary-background-color, #12151E)));
     --fill: var(--maison-fill, rgba(118, 118, 128, 0.20));
     --fill-strong: color-mix(in srgb, var(--primary-text-color, #fff) 10%, var(--fill));
     --hairline: var(--maison-border, color-mix(in srgb, var(--primary-text-color, #fff) 10%, transparent));
@@ -276,14 +277,15 @@ export const cardStyles = css`
     font-weight: 500;
   }
   .chip.active,
-  .chip[aria-pressed="true"] {
+  .chip[aria-pressed="true"],
+  .dialog-tabs .chip[aria-selected="true"] {
     background: color-mix(in srgb, var(--chip-color, var(--card-accent)) 22%, var(--surface));
     color: var(--chip-color, var(--card-accent));
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip-color, var(--card-accent)) 42%, transparent);
-    --chip-color: var(--card-accent);
   }
   .chip.active ha-icon,
-  .chip[aria-pressed="true"] ha-icon {
+  .chip[aria-pressed="true"] ha-icon,
+  .dialog-tabs .chip[aria-selected="true"] ha-icon {
     color: var(--chip-color, var(--card-accent));
   }
   .chip > * {
@@ -304,7 +306,7 @@ export const cardStyles = css`
     position: relative;
     border-radius: 20px;
     overflow: hidden;
-    background: var(--surface-2);
+    background: var(--map-bg);
     box-shadow: inset 0 0 0 0.5px var(--hairline);
   }
   frhome-dreame-card-map {
@@ -2193,6 +2195,12 @@ export const cardStyles = css`
   }
   .sched-alarm-cond .sched-row-text {
     gap: 8px;
+  }
+  .sched-hint {
+    margin: 12px 6px 0;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--warning-color, #FF9F0A);
   }
   .sched-footer {
     display: flex;

@@ -2,6 +2,15 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.15-frhome.2] - 2026-12-27
+
+### Fixes & Code Quality Audit
+- **Opaque `--map-bg` for translucent glass themes**: prevents `.halo-stroke` wall outlines from bleeding through doorways on translucent themes (such as `Active3 Glass`) while matching the map canvas identically in dark and light mode.
+- **Preserved room colors on active chips**: stops `.chip[aria-pressed="true"]` from overriding per-room `--chip-color`, and uses valid `aria-selected` styling on sheet tabs.
+- **Live minute refresh for next-run schedule pill**: adds a lifecycle-cleaned 60 s timer while active schedules exist so the next-run pill stays accurate across the day and past midnight on wall tablets.
+- **Full state hygiene & memoization**: resets all scheduler state on robot switch, reloads schedules when `schedule_entity` changes in config, memoizes `rooms` to prevent redundant map re-renders, and removes hardcoded French entity IDs in favor of auto-discovery.
+- **Unified scheduler & control polish**: shares one `wetnessBandKey` (1-10 Dry, 11-22 Moist, 23-32 Wet) between card controls and scheduler, unifies delete confirmation on `host.confirm()` with Cancel + Confirm buttons, filters hidden rooms in the schedule room picker, adds inline validation hints when Save is disabled, formats weekdays on native Dreame schedules without duplicating them in Settings, and aligns Tile card features (`src/features.ts`) with the Maison design system.
+
 ## [0.1.15-frhome.1] - 2026-12-27
 
 ### UI Redesign ("Maison" / Apple Home / iOS)

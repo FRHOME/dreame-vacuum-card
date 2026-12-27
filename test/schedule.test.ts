@@ -5,6 +5,7 @@ import {
   defaultScheduleConfig,
   discoverAlarmEntity,
   discoverAlarmMotionBypass,
+  discoverAlarmMotionSuspended,
   discoverScheduleEntity,
   discoverScheduleScript,
   formatDays,
@@ -17,6 +18,7 @@ import {
   type ScheduleEntry,
   type ScheduleHost,
 } from "../src/schedule";
+import { wetnessBandKey } from "../src/controls";
 import type { HomeAssistant } from "../src/types";
 
 const fakeT = (k: string) =>
@@ -105,13 +107,18 @@ test("auto-discovery helpers find Dreame planning entities cleanly", () => {
       "todo.dreame_planning": { entity_id: "todo.dreame_planning", state: "1", attributes: {} },
       "script.dreame_lancer_programmation": { entity_id: "script.dreame_lancer_programmation", state: "off", attributes: {} },
       "input_boolean.dreame_ignorer_mouvement_si_alarme_active": { entity_id: "input_boolean.dreame_ignorer_mouvement_si_alarme_active", state: "on", attributes: {} },
+      "input_boolean.dreame_alarme_mouvement_suspendu": { entity_id: "input_boolean.dreame_alarme_mouvement_suspendu", state: "off", attributes: {} },
       "alarm_control_panel.alarmo": { entity_id: "alarm_control_panel.alarmo", state: "disarmed", attributes: {} },
     },
   } as unknown as HomeAssistant;
   assert.equal(discoverScheduleEntity(hass), "todo.dreame_planning");
   assert.equal(discoverScheduleScript(hass), "script.dreame_lancer_programmation");
   assert.equal(discoverAlarmMotionBypass(hass), "input_boolean.dreame_ignorer_mouvement_si_alarme_active");
+  assert.equal(discoverAlarmMotionSuspended(hass), "input_boolean.dreame_alarme_mouvement_suspendu");
   assert.equal(discoverAlarmEntity(hass), "alarm_control_panel.alarmo");
+  assert.equal(wetnessBandKey(4), "wetness.dry");
+  assert.equal(wetnessBandKey(16), "wetness.moist");
+  assert.equal(wetnessBandKey(28), "wetness.wet");
 });
 
 /** Collects all static template strings from a Lit TemplateResult tree for markup assertions. */
@@ -129,7 +136,13 @@ function collectStrings(val: unknown, out: string[] = []): string[] {
 
 class StrictHost implements ScheduleHost {
   private _tag = "fr";
-  hass = { states: {} } as unknown as HomeAssistant;
+  hass = { states: {}, language: "fr", locale: { language: "fr" } } as unknown as HomeAssistant;
+  rooms = [
+    { id: 1, name: "Toilettes", icon: "mdi:toilet", hidden: false },
+    { id: 4, name: "Pièce 4", icon: "mdi:home-outline", hidden: true },
+    { id: 5, name: "Cuisine", icon: "mdi:chef-hat", hidden: false },
+    { id: 7, name: "Séjour", icon: "mdi:sofa-outline", hidden: false },
+  ];
   vacuum = {
     entity_id: "vacuum.dreame_l40_ultra_ae",
     state: "docked",
@@ -139,12 +152,13 @@ class StrictHost implements ScheduleHost {
       rooms: {
         "Niveau 0": [
           { id: 1, name: "Toilettes", icon: "mdi:home-outline" },
+          { id: 4, name: "Pièce 4", icon: "mdi:home-outline" },
           { id: 5, name: "Cuisine", icon: "mdi:chef-hat" },
           { id: 7, name: "Séjour", icon: "mdi:sofa-outline" },
         ],
       },
       shortcuts: { "32": { id: 32, name: "Après repas" } },
-      schedule: [{ hour: 8, minute: 0, enabled: true }],
+      schedule: [{ time: "08:00", repeats: "0111110", enabled: true }],
     },
     last_changed: "",
     last_updated: "",
@@ -153,6 +167,7 @@ class StrictHost implements ScheduleHost {
   scheduleScript = "script.dreame_lancer_programmation";
   alarmEntity = "alarm_control_panel.alarmo";
   alarmMotionBypassEntity = "input_boolean.dreame_ignorer_mouvement_si_alarme_active";
+  alarmMotionSuspendedEntity = "input_boolean.dreame_alarme_mouvement_suspendu";
   schedules: ScheduleEntry[] = [];
   schedulesLoading = false;
   scheduleSaving = false;
@@ -169,7 +184,9 @@ class StrictHost implements ScheduleHost {
   value(id: string) {
     return id ? "on" : undefined;
   }
-  confirmAction() {}
+  confirm(id: string | undefined) {
+    this.confirming = id;
+  }
   startNewSchedule() {}
   editSchedule() {}
   cancelScheduleEdit() {}
@@ -215,4 +232,11 @@ test("scheduleSheet renders every list and editor state with strict `this` bindi
     assert.ok(!edHtml.includes('class="switch"'), "no broken .switch class in editor");
     assert.ok(!edHtml.includes("slider-control"), "no broken .slider-control class in editor");
   }
+
+  // 4. Validation hint renders when no days or no rooms are selected, and confirm delete shows Cancel + Confirm
+  host.scheduleDraft = { uid: "u1", enabled: true, config: { ...baseCfg, target: "rooms", rooms: [] } };
+  host.confirm("sched-del-u1");
+  const hintHtml = collectStrings(scheduleSheet(host)).join(" ");
+  assert.ok(hintHtml.includes("sched-hint"), "inline validation hint shown when rooms empty");
+  assert.ok(hintHtml.includes("confirming"), "delete confirmation state renders cleanly");
 });

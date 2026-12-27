@@ -73,4 +73,4 @@ for (const feature of [
   if (!w.customCardFeatures.some((f: { type: string }) => f.type === feature.type)) w.customCardFeatures.push({ ...feature, supported: supportsFeature });
 }
 
-console.info(`%c FRHOME-DREAME-CARD %c ${VERSION} `, "color: #fff; background: #009688; font-weight: 500", "");
+console.info(`%c FRHOME-DREAME-CARD %c ${VERSION} `, "color: #fff; background: #0A84FF; font-weight: 600; border-radius: 4px 0 0 4px", "color: #0A84FF; font-weight: 600");
