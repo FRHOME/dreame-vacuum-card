@@ -5,7 +5,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { displayChanged, floorOf, integrationVersion, resolve } from "../src/entities";
+import { displayChanged, floorOf, integrationVersion, resolve, smartRoomIcon } from "../src/entities";
 import type { HassEntity, HomeAssistant } from "../src/types";
 
 const vacuum = (attributes: Record<string, unknown>): HassEntity => ({
@@ -142,4 +142,17 @@ test("entities are shown again when the formatter arrives with the translations,
   assert.equal(displayChanged(hass, { ...hass, formatEntityState: () => "Ricarica completata" }), true);
   assert.equal(displayChanged(hass, { ...hass, language: "en" }), true);
   assert.equal(displayChanged(hass, { ...hass, entities: {} }), true);
+});
+
+test("smartRoomIcon maps generic or awkward Dreame icons from room names while keeping specific ones", () => {
+  assert.equal(smartRoomIcon("Toilettes", "mdi:home-outline"), "mdi:toilet");
+  assert.equal(smartRoomIcon("Dressing", "mdi:home-outline"), "mdi:wardrobe-outline");
+  assert.equal(smartRoomIcon("Couloir", "mdi:foot-print"), "mdi:door-open");
+  assert.equal(smartRoomIcon("Chambre Hugo", "mdi:home-outline"), "mdi:bed-outline");
+  assert.equal(smartRoomIcon("Mezzanine", "mdi:home-outline"), "mdi:stairs");
+  assert.equal(smartRoomIcon("Salle de bain", "mdi:toilet"), "mdi:bathtub-outline");
+  assert.equal(smartRoomIcon("Chambre à coucher principale", "mdi:bed-king-outline"), "mdi:bed-king-outline");
+  assert.equal(smartRoomIcon("Cuisine", "mdi:chef-hat"), "mdi:chef-hat");
+  assert.equal(smartRoomIcon("Séjour", "mdi:sofa-outline"), "mdi:sofa-outline");
+  assert.equal(smartRoomIcon("Pièce 4", "mdi:home-outline"), "mdi:home-outline");
 });

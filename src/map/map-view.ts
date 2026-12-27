@@ -502,21 +502,21 @@ export class DreameCardMap extends LitElement {
       fill: var(--disabled-color, #bdbdbd);
       opacity: 0.45;
     }
-    .smooth .floor {
-      opacity: 0.14;
-    }
     .walls {
       fill: var(--primary-text-color);
       opacity: 0.55;
     }
-    .smooth .walls {
+    .halo-stroke {
       fill: none;
       stroke: var(--primary-text-color);
       stroke-opacity: 0.58;
-      stroke-width: 2.25;
+      stroke-width: 4.5;
       stroke-linejoin: round;
       stroke-linecap: round;
       vector-effect: non-scaling-stroke;
+    }
+    .halo-mask {
+      fill: color-mix(in srgb, var(--disabled-color, #bdbdbd) 12%, var(--card-background-color, #fff));
     }
     .room {
       fill: var(--room-color);
@@ -525,8 +525,8 @@ export class DreameCardMap extends LitElement {
     }
     .smooth .room {
       stroke: var(--card-background-color, #fff);
-      stroke-opacity: 0.55;
-      stroke-width: 1.25;
+      stroke-opacity: 0.5;
+      stroke-width: 1;
       stroke-linejoin: round;
       vector-effect: non-scaling-stroke;
     }
@@ -887,13 +887,32 @@ export class DreameCardMap extends LitElement {
     const hidden = new Set(this.rooms.filter((r) => r.hidden).map((r) => r.id));
     const poly = (pts: number[]) => pts.join(" ");
     const smooth = this.simplifyMap;
+    const visibleSegments = m.segments.filter((s) => !hidden.has(s.id));
+    const hasSmoothInterior = Boolean(m.smoothFloor || visibleSegments.length);
     return svg`
       <g transform="scale(${ps})" class=${smooth ? "smooth" : ""} shape-rendering=${smooth ? "geometricPrecision" : "crispEdges"}>
-        <path class="floor" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothFloor : m.floor}></path>
-        ${m.segments.map(
-          (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${s.id === this.currentRoom ? "current" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? s.smoothD : s.d}></path>`,
-        )}
-        <path class="walls" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothWalls : m.walls}></path>
+        ${smooth && hasSmoothInterior
+          ? svg`
+            <g class="wall-halo">
+              ${m.smoothFloor ? svg`<path class="halo-stroke" fill-rule="evenodd" d=${m.smoothFloor}></path>` : nothing}
+              ${visibleSegments.map((s) => svg`<path class="halo-stroke" fill-rule="evenodd" d=${s.smoothD}></path>`)}
+            </g>
+            <g class="wall-mask">
+              ${m.smoothFloor ? svg`<path class="halo-mask" fill-rule="evenodd" d=${m.smoothFloor}></path>` : nothing}
+              ${visibleSegments.map((s) => svg`<path class="halo-mask" fill-rule="evenodd" d=${s.smoothD}></path>`)}
+            </g>
+            ${m.smoothFloor ? svg`<path class="floor" fill-rule="evenodd" d=${m.smoothFloor}></path>` : nothing}
+            ${m.segments.map(
+              (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${s.id === this.currentRoom ? "current" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" fill-rule="evenodd" d=${s.smoothD}></path>`,
+            )}
+          `
+          : svg`
+            <path class="floor" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothFloor : m.floor}></path>
+            ${m.segments.map(
+              (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${s.id === this.currentRoom ? "current" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? s.smoothD : s.d}></path>`,
+            )}
+            <path class="walls" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothWalls : m.walls}></path>
+          `}
       </g>
       ${this._extras(m)}
       ${this.showRestrictions

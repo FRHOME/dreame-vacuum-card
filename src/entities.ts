@@ -174,6 +174,46 @@ export interface RoomInfo {
   hidden?: boolean;
 }
 
+const GENERIC_ROOM_ICONS = new Set(["", "mdi:home-outline", "mdi:home", "mdi:foot-print"]);
+
+const ROOM_ICON_RULES: Array<[RegExp, string]> = [
+  [/\b(wc|w\.c\.|toilettes?|toilets?|restroom|lavatory)\b/, "mdi:toilet"],
+  [/\b(salle de bains?|sdb|douche|shower|bathroom|bath|badezimmer|bagno|bano)\b/, "mdi:bathtub-outline"],
+  [/\b(dressing|wardrobe|closet|walk[- ]?in|placard|penderie|ankleide|cabina armadio|vestidor)\b/, "mdi:wardrobe-outline"],
+  [/\b(chambre|bedroom|suite|schlafzimmer|camera da letto|dormitorio|habitacion)\b/, "mdi:bed-outline"],
+  [/\b(couloir|hallway|corridor|hall|entree|entry|foyer|palier|flur|corridoio|pasillo)\b/, "mdi:door-open"],
+  [/\b(mezzanine|escalier|stairs?|landing|loft|treppe|soppalco|entresuelo)\b/, "mdi:stairs"],
+  [/\b(cuisine|kitchen|kuche|cucina|cocina)\b/, "mdi:chef-hat"],
+  [/\b(salle a manger|dining|esszimmer|sala da pranzo|comedor)\b/, "mdi:table-furniture"],
+  [/\b(sejour|salon|living|lounge|wohnzimmer|soggiorno)\b/, "mdi:sofa-outline"],
+  [/\b(bureau|office|study|arbeitszimmer|studio|despacho)\b/, "mdi:desk"],
+  [/\b(buanderie|laundry|cellier|lingerie|utility|waschkuche|lavanderia|lavadero)\b/, "mdi:washing-machine"],
+  [/\b(garage|atelier|workshop|werkstatt|taller)\b/, "mdi:garage"],
+  [/\b(balcon|balcony|terrasse|terrace|patio|veranda|balkon|terraza)\b/, "mdi:balcony"],
+  [/\b(cave|sous[- ]?sol|basement|cellar|keller|cantina|sotano)\b/, "mdi:home-floor-b"],
+  [/\b(jeux|playroom|nursery|kinderzimmer|bebe)\b/, "mdi:teddy-bear"],
+];
+
+/**
+ * Picks a meaningful MDI icon from the room name whenever the robot reports a generic
+ * or awkward default icon (`mdi:home-outline`, `mdi:foot-print`, or `mdi:toilet` on a bathroom).
+ */
+export function smartRoomIcon(name: string, rawIcon?: string): string | undefined {
+  const icon = typeof rawIcon === "string" ? rawIcon.trim() : "";
+  const norm = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+  if (icon === "mdi:toilet" && /\b(salle de bains?|sdb|douche|shower|bathroom|bath|badezimmer|bagno|bano)\b/.test(norm)) {
+    return "mdi:bathtub-outline";
+  }
+  if (!GENERIC_ROOM_ICONS.has(icon)) return icon;
+  for (const [re, mapped] of ROOM_ICON_RULES) {
+    if (re.test(norm)) return mapped;
+  }
+  return icon || undefined;
+}
+
 /**
  * Rooms of the robot's selected map, from the vacuum's `rooms` attribute (map name ->
  * rooms), with visibility from the per-room select; `fallback` (the map's own segments)
@@ -190,7 +230,8 @@ export function listRooms(hass: HomeAssistant, res: Resolved, fallback?: Array<{
     .filter((r) => Number.isFinite(Number(r.id)))
     .map((r) => {
       const id = Number(r.id);
+      const name = String(r.name ?? `#${id}`);
       const vis = res.rooms.get(id)?.get("select.visibility");
-      return { id, name: String(r.name ?? `#${id}`), icon: r.icon, hidden: vis ? hass.states[vis]?.state === "hidden" : false };
+      return { id, name, icon: smartRoomIcon(name, r.icon), hidden: vis ? hass.states[vis]?.state === "hidden" : false };
     });
 }

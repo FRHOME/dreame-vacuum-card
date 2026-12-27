@@ -2,6 +2,13 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.13-frhome.3] - 2026-12-27
+
+### Improvements
+- **Exact wall-to-room alignment (3-layer architectural halo)**: renders the outer architectural wall directly from the exact room polygons via a halo + background mask stack, eliminating any drift between room fills and outer wall lines while keeping doorways clean and open.
+- **Crisper, more faithful vector geometry**: dials back smoothing (`epsilon: 1.35`, single-pass denoise, tighter orthogonal snap, crisp architectural corners without Bezier corner melting) so real room corners and recesses stay true to the apartment while still removing LIDAR staircases and chair-leg holes.
+- **Smart room icons**: replaces generic/awkward Dreame defaults (`mdi:home-outline`, `mdi:foot-print`, and `mdi:toilet` on bathrooms) with accurate MDI icons inferred from multilingual room names (`Toilettes`, `Dressing`, `Couloir`, `Chambre ...`, `Salle de bain`, `Mezzanine`, etc.).
+
 ## [0.1.13-frhome.2] - 2026-12-27
 
 ### Improvements

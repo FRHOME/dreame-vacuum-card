@@ -181,7 +181,7 @@ test("simplifyRunsPath collapses staircases, denoises pinholes, filters small ho
   const withHole = simplifyRunsPath(islandRuns, { denoise: true, epsilon: 2.2, minArea: 12, minHoleArea: 55, cornerRadius: 0 });
   assert.equal((withHole.match(/Z/g) ?? []).length, 2, "real architectural pillar/island preserved as a hole loop");
 
-  // Unified architectural smoothWalls comes from room+floor silhouette (ignores noisy 1x1 wall specks)
+  // smoothFloor stays empty when all floor belongs to rooms (no drifting background polygon)
   const mapWithNoiseWalls = buildVectorMap({
     pixelSize: 5,
     layers: [
@@ -190,7 +190,8 @@ test("simplifyRunsPath collapses staircases, denoises pinholes, filters small ho
     ],
     entities: [],
   });
-  assert.equal((mapWithNoiseWalls.smoothWalls.match(/Z/g) ?? []).length, 1, "smoothWalls traces clean unified floorplan outline without chair-leg specks");
+  assert.equal(mapWithNoiseWalls.smoothFloor, "", "unsegmented smoothFloor is empty when all floor is segmented");
+  assert.equal((mapWithNoiseWalls.segments[0].smoothD.match(/Z/g) ?? []).length, 1, "segment polygon has 1 crisp loop without chair-leg holes");
 });
 
 // ------------------------------------------------------------ real export (local only)
