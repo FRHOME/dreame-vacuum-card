@@ -135,40 +135,62 @@ test("readMapFeatures parses 2-point lines, 4-corner areas and ignores invalid e
   assert.deepEqual(readMapFeatures(undefined), { passableThresholds: [], impassableThresholds: [], ramps: [], curtains: [] });
 });
 
-test("simplifyRunsPath collapses staircases, denoises pinholes, and keeps holes", () => {
-  // 10x8 solid room with a single 1-cell pinhole at (14, 4) and an isolated noise pixel at (30, 30)
+test("simplifyRunsPath collapses staircases, denoises pinholes, filters small holes, and snaps walls", () => {
+  // 20x16 solid room with a 1-cell pinhole, a 3x3 chair-leg hole (area 9 < 55), and an isolated speck
   const roomRuns: Array<[number, number, number]> = [];
-  for (let y = 0; y < 8; y++) {
+  for (let y = 0; y < 16; y++) {
     if (y === 4) {
-      roomRuns.push([10, y, 4], [15, y, 5]); // pinhole at x=14
+      roomRuns.push([10, y, 4], [15, y, 15]); // 1-cell pinhole at x=14
+    } else if (y >= 8 && y < 11) {
+      roomRuns.push([10, y, 8], [21, y, 9]); // 3x3 chair leg hole at x=18..20
     } else {
-      roomRuns.push([10, y, 10]);
+      roomRuns.push([10, y, 20]);
     }
   }
-  roomRuns.push([30, 30, 1]); // isolated speck
-  const smooth = simplifyRunsPath(roomRuns, { denoise: true, epsilon: 0.85, minArea: 3 });
-  assert.equal((smooth.match(/Z/g) ?? []).length, 1, "pinhole filled and isolated speck removed -> 1 clean loop");
+  roomRuns.push([50, 50, 1]); // isolated speck
+  const smooth = simplifyRunsPath(roomRuns, { denoise: true, epsilon: 2.2, minArea: 12, minHoleArea: 55, cornerRadius: 0 });
+  assert.equal((smooth.match(/Z/g) ?? []).length, 1, "pinhole, chair-leg hole, and speck removed -> 1 clean loop");
   assert.equal((smooth.match(/L/g) ?? []).length, 3, "rectangle has 4 corners (M + 3 L)");
 
-  // Diagonal staircase (20 steps) simplifies from 40+ corners down to a clean ~4-corner ribbon
-  const diagRuns: Array<[number, number, number]> = [];
-  for (let i = 0; i < 20; i++) diagRuns.push([i, i, 5]);
-  const diagRaw = buildVectorMap({ pixelSize: 5, layers: [{ type: "segment", metaData: { segmentId: 1 }, compressedPixels: diagRuns.flat() }], entities: [] });
-  assert.ok(diagRaw.segments[0].smoothD.length < diagRaw.segments[0].d.length / 3, "staircase path shrinks dramatically");
+  // Rounded corners emit Q commands while keeping 1 clean loop
+  const rounded = simplifyRunsPath(roomRuns, { denoise: true, epsilon: 2.2, minArea: 12, minHoleArea: 55, cornerRadius: 1.0 });
+  assert.equal((rounded.match(/Z/g) ?? []).length, 1);
+  assert.ok((rounded.match(/Q/g) ?? []).length >= 4, "rounded rectangle emits quadratic Bezier corners");
 
-  // Room with a real 4x4 interior island keeps 2 loops (outer + inner hole)
-  const islandRuns: Array<[number, number, number]> = [];
-  for (let y = 0; y < 12; y++) {
-    if (y >= 4 && y < 8) islandRuns.push([0, y, 4], [8, y, 4]);
-    else islandRuns.push([0, y, 12]);
+  // Slightly crooked 1-cell drifted wall snaps cleanly into an axis-aligned rectangle
+  const drifted: Array<[number, number, number]> = [];
+  for (let y = 0; y < 20; y++) {
+    const shift = y < 10 ? 0 : 1;
+    drifted.push([shift, y, 40]);
   }
-  const withHole = simplifyRunsPath(islandRuns, { denoise: true, epsilon: 0.85, minArea: 3 });
-  assert.equal((withHole.match(/Z/g) ?? []).length, 2, "real interior island preserved as a hole loop");
+  const snapped = simplifyRunsPath(drifted, { denoise: true, epsilon: 2.2, minArea: 12, cornerRadius: 0, snapOrtho: true });
+  assert.equal((snapped.match(/L/g) ?? []).length, 3, "drifted wall snaps into a crisp 4-corner rectangle");
 
-  // Thin 1-cell wall is preserved when denoise=false
-  const wallRuns: Array<[number, number, number]> = [[0, 0, 12]];
-  const wall = simplifyRunsPath(wallRuns, { denoise: false, epsilon: 0.65, minArea: 1 });
-  assert.equal((wall.match(/Z/g) ?? []).length, 1, "thin 1-cell wall preserved");
+  // Diagonal staircase (30 steps) simplifies dramatically compared to raw pixel runs
+  const diagRuns: Array<[number, number, number]> = [];
+  for (let i = 0; i < 30; i++) diagRuns.push([i, i, 8]);
+  const diagRaw = buildVectorMap({ pixelSize: 5, layers: [{ type: "segment", metaData: { segmentId: 1 }, compressedPixels: diagRuns.flat() }], entities: [] });
+  assert.ok(diagRaw.segments[0].smoothD.length < diagRaw.segments[0].d.length / 2, "staircase path shrinks dramatically");
+
+  // Room with a real 10x10 architectural island (area 100 >= 55) keeps 2 loops (outer + inner hole)
+  const islandRuns: Array<[number, number, number]> = [];
+  for (let y = 0; y < 30; y++) {
+    if (y >= 10 && y < 20) islandRuns.push([0, y, 10], [20, y, 10]);
+    else islandRuns.push([0, y, 30]);
+  }
+  const withHole = simplifyRunsPath(islandRuns, { denoise: true, epsilon: 2.2, minArea: 12, minHoleArea: 55, cornerRadius: 0 });
+  assert.equal((withHole.match(/Z/g) ?? []).length, 2, "real architectural pillar/island preserved as a hole loop");
+
+  // Unified architectural smoothWalls comes from room+floor silhouette (ignores noisy 1x1 wall specks)
+  const mapWithNoiseWalls = buildVectorMap({
+    pixelSize: 5,
+    layers: [
+      { type: "segment", metaData: { segmentId: 1 }, compressedPixels: roomRuns.flat() },
+      { type: "wall", compressedPixels: [18, 9, 2, 18, 10, 2, 22, 6, 1] }, // noisy chair-leg wall pixels
+    ],
+    entities: [],
+  });
+  assert.equal((mapWithNoiseWalls.smoothWalls.match(/Z/g) ?? []).length, 1, "smoothWalls traces clean unified floorplan outline without chair-leg specks");
 });
 
 // ------------------------------------------------------------ real export (local only)

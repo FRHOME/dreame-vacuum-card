@@ -329,27 +329,130 @@ function simplifyLoop(raw: Vec[], epsilon: number): Vec[] {
   return merged.length >= 3 ? merged : pts;
 }
 
-/** Unsigned area of a closed polygon (shoelace formula). */
-function polygonArea(pts: Vec[]): number {
+/** Signed area of a closed polygon (shoelace formula: >0 outer CW in Y-down, <0 interior hole CCW). */
+function signedPolygonArea(pts: Vec[]): number {
   let sum = 0;
   for (let i = 0; i < pts.length; i++) {
     const [x1, y1] = pts[i];
     const [x2, y2] = pts[(i + 1) % pts.length];
     sum += x1 * y2 - x2 * y1;
   }
-  return Math.abs(sum) / 2;
+  return sum / 2;
+}
+
+/** Removes consecutive duplicate points and near-collinear/foldback vertices. */
+function cleanPolygon(pts: Vec[], minSeg = 0.5): Vec[] {
+  const dedup: Vec[] = [];
+  for (const p of pts) {
+    const prev = dedup[dedup.length - 1];
+    if (!prev || Math.hypot(p[0] - prev[0], p[1] - prev[1]) >= minSeg) dedup.push([p[0], p[1]]);
+  }
+  while (dedup.length > 1 && Math.hypot(dedup[0][0] - dedup[dedup.length - 1][0], dedup[0][1] - dedup[dedup.length - 1][1]) < minSeg) {
+    dedup.pop();
+  }
+  if (dedup.length < 3) return dedup;
+  const out: Vec[] = [];
+  const n = dedup.length;
+  for (let i = 0; i < n; i++) {
+    const prev = dedup[(i - 1 + n) % n];
+    const curr = dedup[i];
+    const next = dedup[(i + 1) % n];
+    const ux = curr[0] - prev[0], uy = curr[1] - prev[1];
+    const vx = next[0] - curr[0], vy = next[1] - curr[1];
+    const cross = Math.abs(ux * vy - uy * vx);
+    const areaNorm = cross / Math.max(1e-6, Math.hypot(ux, uy) * Math.hypot(vx, vy));
+    if (areaNorm > 0.02) out.push(curr);
+  }
+  return out.length >= 3 ? out : dedup;
 }
 
 /**
- * Converts a layer's pixel runs into simplified closed SVG polygons (in grid cells,
- * rendered with fill-rule="evenodd"). Denoises isolated pixels, traces exact boundary
- * contours (outer rings + interior holes), and simplifies staircases with Douglas-Peucker.
+ * Snaps nearly horizontal or vertical walls (within ~11° of an axis and <= maxShift grid cells)
+ * so LIDAR drift aligns into crisp architectural walls while keeping real diagonals untouched.
  */
-export function simplifyRunsPath(runs: Run[], opts: { denoise?: boolean; epsilon?: number; minArea?: number } = {}): string {
+function snapOrthogonal(pts: Vec[], maxSlope = 0.2, maxShift = 3.5): Vec[] {
+  const out: Vec[] = pts.map(([x, y]) => [x, y]);
+  const n = out.length;
+  if (n < 3) return out;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < n; i++) {
+      const a = out[i];
+      const b = out[(i + 1) % n];
+      const dx = Math.abs(b[0] - a[0]);
+      const dy = Math.abs(b[1] - a[1]);
+      if (Math.hypot(dx, dy) < 2.5) continue;
+      if (dy > 0 && dy <= dx * maxSlope && dy <= maxShift) {
+        const y = (a[1] + b[1]) / 2;
+        a[1] = y;
+        b[1] = y;
+      } else if (dx > 0 && dx <= dy * maxSlope && dx <= maxShift) {
+        const x = (a[0] + b[0]) / 2;
+        a[0] = x;
+        b[0] = x;
+      }
+    }
+  }
+  return cleanPolygon(out, 0.6);
+}
+
+/** Formats a polygon loop as an SVG path, optionally rounding corners with quadratic Beziers. */
+function polygonToSvgPath(pts: Vec[], cornerRadius: number): string {
+  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
+  const n = pts.length;
+  if (cornerRadius <= 0 || n < 3) {
+    return `M${fmt(pts[0][0])} ${fmt(pts[0][1])}${pts.slice(1).map(([x, y]) => `L${fmt(x)} ${fmt(y)}`).join("")}Z`;
+  }
+  let d = "";
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i - 1 + n) % n];
+    const curr = pts[i];
+    const next = pts[(i + 1) % n];
+    const d1x = curr[0] - prev[0], d1y = curr[1] - prev[1];
+    const d2x = next[0] - curr[0], d2y = next[1] - curr[1];
+    const len1 = Math.hypot(d1x, d1y);
+    const len2 = Math.hypot(d2x, d2y);
+    const r = Math.min(cornerRadius, len1 * 0.35, len2 * 0.35);
+    if (r < 0.25) {
+      d += i === 0 ? `M${fmt(curr[0])} ${fmt(curr[1])}` : `L${fmt(curr[0])} ${fmt(curr[1])}`;
+    } else {
+      const sx = curr[0] - (d1x / len1) * r;
+      const sy = curr[1] - (d1y / len1) * r;
+      const ex = curr[0] + (d2x / len2) * r;
+      const ey = curr[1] + (d2y / len2) * r;
+      d += i === 0 ? `M${fmt(sx)} ${fmt(sy)}` : `L${fmt(sx)} ${fmt(sy)}`;
+      d += `Q${fmt(curr[0])} ${fmt(curr[1])} ${fmt(ex)} ${fmt(ey)}`;
+    }
+  }
+  return `${d}Z`;
+}
+
+export interface SimplifyOptions {
+  denoise?: boolean;
+  epsilon?: number;
+  /** Minimum area (in grid cells) for outer solid islands. */
+  minArea?: number;
+  /** Minimum area (in grid cells) for interior holes (drops chair/table legs while keeping pillars). */
+  minHoleArea?: number;
+  /** Snap nearly horizontal/vertical edges to crisp architectural axes. */
+  snapOrtho?: boolean;
+  /** Corner rounding radius in grid cells (0 for sharp corners). */
+  cornerRadius?: number;
+}
+
+/**
+ * Converts a layer's pixel runs into simplified architectural SVG polygons (in grid cells,
+ * rendered with fill-rule="evenodd"). Denoises LIDAR specks/pinholes, traces exact boundary
+ * contours (outer rings + interior holes), filters small furniture-leg holes, simplifies
+ * staircases with Douglas-Peucker, snaps near-orthogonal walls, and rounds corners.
+ */
+export function simplifyRunsPath(runs: Run[], opts: SimplifyOptions = {}): string {
   if (!runs.length) return "";
   const denoise = opts.denoise ?? true;
-  const epsilon = opts.epsilon ?? 0.85;
-  const minArea = opts.minArea ?? 3;
+  const epsilon = opts.epsilon ?? 2.2;
+  const minArea = opts.minArea ?? 12;
+  const minHoleArea = opts.minHoleArea ?? 55;
+  const snapOrtho = opts.snapOrtho ?? true;
+  const cornerRadius = opts.cornerRadius ?? 0.9;
 
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y, n] of runs) {
@@ -370,25 +473,33 @@ export function simplifyRunsPath(runs: Run[], opts: { denoise?: boolean; epsilon
     grid.fill(1, base, base + n);
   }
 
-  // Morphological cleanup: fill 1-cell pinholes & remove isolated 1-cell LiDAR specks
+  // Morphological cleanup: 2 passes closing 1-cell pinholes/slits (n4>=3 preserves 1-cell walls),
+  // followed by 2 passes pruning 1-cell protruding spikes/specks (n4<=1 preserves 90° corners).
   if (denoise) {
-    const filled = new Uint8Array(grid);
-    for (let gy = 1; gy < gh - 1; gy++) {
-      for (let gx = 1; gx < gw - 1; gx++) {
-        const i = idx(gx, gy);
-        if (grid[i]) continue;
-        const n4 = grid[i - 1] + grid[i + 1] + grid[i - gw] + grid[i + gw];
-        if (n4 >= 3) filled[i] = 1;
+    const tmp = new Uint8Array(gw * gh);
+    for (let pass = 0; pass < 2; pass++) {
+      tmp.set(grid);
+      for (let gy = 1; gy < gh - 1; gy++) {
+        for (let gx = 1; gx < gw - 1; gx++) {
+          const i = idx(gx, gy);
+          if (grid[i]) continue;
+          const n4 = grid[i - 1] + grid[i + 1] + grid[i - gw] + grid[i + gw];
+          if (n4 >= 3) tmp[i] = 1;
+        }
       }
+      grid.set(tmp);
     }
-    for (let gy = 1; gy < gh - 1; gy++) {
-      for (let gx = 1; gx < gw - 1; gx++) {
-        const i = idx(gx, gy);
-        if (!filled[i]) continue;
-        const n4 = filled[i - 1] + filled[i + 1] + filled[i - gw] + filled[i + gw];
-        if (n4 === 0) grid[i] = 0;
-        else grid[i] = 1;
+    for (let pass = 0; pass < 2; pass++) {
+      tmp.set(grid);
+      for (let gy = 1; gy < gh - 1; gy++) {
+        for (let gx = 1; gx < gw - 1; gx++) {
+          const i = idx(gx, gy);
+          if (!grid[i]) continue;
+          const n4 = grid[i - 1] + grid[i + 1] + grid[i - gw] + grid[i + gw];
+          if (n4 <= 1) tmp[i] = 0;
+        }
       }
+      grid.set(tmp);
     }
   } else {
     // For thin walls: only remove 0-of-8 isolated single-cell dust specks
@@ -462,18 +573,25 @@ export function simplifyRunsPath(runs: Run[], opts: { denoise?: boolean; epsilon
 
   const simplified = loops
     .map((loop) => {
-      const s = simplifyLoop(loop, epsilon);
-      return { pts: s, area: polygonArea(s) };
+      const rawSigned = signedPolygonArea(loop);
+      const isHole = rawSigned < 0;
+      const rawArea = Math.abs(rawSigned);
+      let s = simplifyLoop(loop, epsilon);
+      if (snapOrtho && s.length >= 3) {
+        s = snapOrthogonal(s);
+        if (epsilon > 0) s = simplifyLoop(s, epsilon * 0.55);
+      }
+      return { pts: s, isHole, area: Math.max(rawArea, Math.abs(signedPolygonArea(s))) };
     })
     .filter((l) => l.pts.length >= 3);
 
-  const kept = simplified.filter((l) => l.area >= minArea);
-  const finalLoops = kept.length ? kept : simplified.sort((a, b) => b.area - a.area).slice(0, 1);
+  const kept = simplified.filter((l) => (l.isHole ? l.area >= minHoleArea : l.area >= minArea));
+  const outers = simplified.filter((l) => !l.isHole);
+  const finalLoops = kept.some((l) => !l.isHole)
+    ? kept
+    : (outers.length ? outers : simplified).sort((a, b) => b.area - a.area).slice(0, 1);
 
-  const fmt = (n: number) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 10) / 10));
-  return finalLoops
-    .map(({ pts }) => `M${fmt(pts[0][0])} ${fmt(pts[0][1])}${pts.slice(1).map(([x, y]) => `L${fmt(x)} ${fmt(y)}`).join("")}Z`)
-    .join("");
+  return finalLoops.map(({ pts }) => polygonToSvgPath(pts, cornerRadius)).join("");
 }
 
 /** Valetudo JSON -> vector map model: layer paths, rooms with label points, robot, charger, restrictions, bounds. */
@@ -491,6 +609,7 @@ export function buildVectorMap(json: any): VectorMap {
   let walls = "";
   const floorRuns: Run[] = [];
   const wallRuns: Run[] = [];
+  const allInteriorRuns: Run[] = [];
   const segments: Segment[] = [];
   for (const layer of json.layers as ValetudoLayer[]) {
     const runs = layerRuns(layer);
@@ -502,12 +621,14 @@ export function buildVectorMap(json: any): VectorMap {
     if (layer.type === "floor") {
       floor += runsPath(runs);
       floorRuns.push(...runs);
+      allInteriorRuns.push(...runs);
     } else if (layer.type === "wall") {
       walls += runsPath(runs);
       wallRuns.push(...runs);
     } else if (layer.type === "segment") {
       const id = Number(layer.metaData?.segmentId);
       if (!Number.isFinite(id)) continue;
+      allInteriorRuns.push(...runs);
       const rows = new Map<number, Array<[number, number]>>();
       let sx = 0, sy = 0, count = 0;
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -535,7 +656,7 @@ export function buildVectorMap(json: any): VectorMap {
         id,
         name: layer.metaData?.name ?? undefined,
         d: runsPath(runs),
-        smoothD: simplifyRunsPath(runs, { denoise: true, epsilon: 0.85, minArea: 3 }),
+        smoothD: simplifyRunsPath(runs, { denoise: true, epsilon: 2.2, minArea: 12, minHoleArea: 55, snapOrtho: true, cornerRadius: 0.9 }),
         rows,
         mid,
         size: [(x1 - x0) * ps, (y1 - y0) * ps],
@@ -556,6 +677,9 @@ export function buildVectorMap(json: any): VectorMap {
   const paths = ofType("path").map(cleanPolyline).filter((p) => p.length >= 4);
   if (!Number.isFinite(box.minX)) Object.assign(box, { minX: 0, minY: 0, maxX: 100, maxY: 100 });
   segments.sort((a, b) => a.id - b.id);
+  const smoothOutline = allInteriorRuns.length
+    ? simplifyRunsPath(allInteriorRuns, { denoise: true, epsilon: 2.2, minArea: 16, minHoleArea: 55, snapOrtho: true, cornerRadius: 1.2 })
+    : "";
   return {
     kind: "vector",
     pixelSize: ps,
@@ -563,8 +687,8 @@ export function buildVectorMap(json: any): VectorMap {
     rotation: normRotation(360 - (Number(json.metaData?.rotation) || 0)),
     floor,
     walls,
-    smoothFloor: simplifyRunsPath(floorRuns, { denoise: true, epsilon: 0.85, minArea: 3 }),
-    smoothWalls: simplifyRunsPath(wallRuns, { denoise: false, epsilon: 0.65, minArea: 1 }),
+    smoothFloor: smoothOutline || simplifyRunsPath(floorRuns, { denoise: true, epsilon: 2.2, minArea: 16, minHoleArea: 55, snapOrtho: true, cornerRadius: 1.2 }),
+    smoothWalls: smoothOutline || simplifyRunsPath(wallRuns, { denoise: false, epsilon: 1.4, minArea: 10, minHoleArea: 55, snapOrtho: true, cornerRadius: 0 }),
     segments,
     robot,
     charger,

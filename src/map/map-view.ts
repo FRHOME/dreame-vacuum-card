@@ -502,16 +502,20 @@ export class DreameCardMap extends LitElement {
       fill: var(--disabled-color, #bdbdbd);
       opacity: 0.45;
     }
+    .smooth .floor {
+      opacity: 0.14;
+    }
     .walls {
       fill: var(--primary-text-color);
       opacity: 0.55;
     }
     .smooth .walls {
-      opacity: 0.72;
+      fill: none;
       stroke: var(--primary-text-color);
-      stroke-opacity: 0.35;
-      stroke-width: 0.6;
+      stroke-opacity: 0.58;
+      stroke-width: 2.25;
       stroke-linejoin: round;
+      stroke-linecap: round;
       vector-effect: non-scaling-stroke;
     }
     .room {
@@ -521,7 +525,7 @@ export class DreameCardMap extends LitElement {
     }
     .smooth .room {
       stroke: var(--card-background-color, #fff);
-      stroke-opacity: 0.75;
+      stroke-opacity: 0.55;
       stroke-width: 1.25;
       stroke-linejoin: round;
       vector-effect: non-scaling-stroke;

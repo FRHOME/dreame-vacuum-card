@@ -2,6 +2,11 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.13-frhome.2] - 2026-12-27
+
+### Improvements
+- **Architectural vector map rendering (v2)**: replaces the raw speckled 1-pixel LIDAR wall bitmap (`wallRuns`) in simplified mode with a single clean, continuous architectural wall stroke traced from the unified floor+rooms silhouette; filters out small interior holes (chair/table legs < 55 grid cells) while keeping real architectural islands/pillars; strengthens Douglas-Peucker simplification (`epsilon: 2.2`), adds orthogonal wall snapping for razor-straight walls, and softens corners with subtle quadratic Bezier rounding.
+
 ## [0.1.13-frhome.1] - 2026-12-27
 
 ### Features
