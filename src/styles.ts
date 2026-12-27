@@ -1,37 +1,50 @@
-// Styles of the card and its sheets.
+// Styles of the card and its sheets — unified Apple Home / iOS / visionOS ("Maison") design language.
 //
-// Every color, size and radius comes from Home Assistant's theme tokens, with
-// the frontend's defaults as fallbacks, so the card follows light, dark and
-// custom themes. Tints are opacity layers (::before) or color-mix with
-// transparent, never mixes with white or black. Layout adapts with container
-// queries on the card, not with the viewport, except the height of the map and
-// the dialog, which becomes a bottom sheet on phones like Home Assistant's own
-// dialogs.
+// Adapts automatically to Home Assistant themes ("Maison", "Active3 Glass", dark, light, custom)
+// via CSS custom properties with Apple system tokens as defaults:
+//   surface   var(--card-background-color, #1C1C1E)
+//   fill      var(--maison-fill, rgba(118, 118, 128, 0.20))
+//   accent    var(--primary-color, #0A84FF)
+//   success   var(--success-color, #30D158)
+//   warning   var(--warning-color, #FF9F0A)
+//   error     var(--error-color, #FF453A)
 
 import { css } from "lit";
 
 export const cardStyles = css`
   :host {
     display: block;
-    --card-accent: var(--state-vacuum-active-color, var(--teal-color, #009688));
-    --tile-color: var(--state-inactive-color, #9e9e9e);
-    --radius: var(--ha-card-features-border-radius, var(--ha-border-radius-lg, 12px));
+    --card-font: var(--primary-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif);
+    --card-accent: var(--primary-color, #0A84FF);
+    --tile-color: var(--state-inactive-color, #8E8E93);
+    --surface: var(--card-background-color, #1C1C1E);
+    --surface-2: var(--maison-surface-2, color-mix(in srgb, var(--primary-text-color, #fff) 6%, var(--surface)));
+    --fill: var(--maison-fill, rgba(118, 118, 128, 0.20));
+    --fill-strong: color-mix(in srgb, var(--primary-text-color, #fff) 10%, var(--fill));
+    --hairline: var(--maison-border, color-mix(in srgb, var(--primary-text-color, #fff) 10%, transparent));
+    --radius: 16px;
+    --radius-sm: 12px;
   }
   ha-card {
     height: 100%;
     overflow: hidden;
+    border-radius: var(--ha-card-border-radius, 22px);
+    background: var(--ha-card-background, var(--surface));
+    border: var(--ha-card-border-width, 0px) solid var(--ha-card-border-color, transparent);
+    box-shadow: var(--ha-card-box-shadow, none);
   }
   .card {
-    padding: 0 var(--ha-space-3, 12px) var(--ha-space-3, 12px);
+    padding: 0 14px 14px;
     container-type: inline-size;
-    font-family: var(--ha-font-family-body, Roboto, Noto, sans-serif);
+    font-family: var(--card-font);
     color: var(--primary-text-color);
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   .layout {
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-3, 12px);
+    gap: 12px;
   }
   button {
     font: inherit;
@@ -41,6 +54,11 @@ export const cardStyles = css`
     margin: 0;
     padding: 0;
     cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    transition: transform 110ms ease, background 150ms ease, color 150ms ease, opacity 150ms ease;
+  }
+  button:active:not(:disabled) {
+    transform: scale(0.97);
   }
   button:disabled {
     cursor: not-allowed;
@@ -59,21 +77,22 @@ export const cardStyles = css`
   [role="button"] {
     cursor: pointer;
     outline: none;
+    -webkit-tap-highlight-color: transparent;
   }
   [role="button"]:focus-visible,
   button:focus-visible {
     outline: 2px solid var(--card-accent);
     outline-offset: 2px;
-    border-radius: var(--ha-border-radius-md, 8px);
+    border-radius: var(--radius-sm);
   }
 
-  /* ---------------------------------------------------------- header (tile) */
+  /* ---------------------------------------------------------- header (Apple Home tile) */
   .tile {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 64px;
-    padding: var(--ha-space-3, 12px) var(--ha-space-1, 4px) 0;
+    min-height: 60px;
+    padding: 14px 2px 0;
     box-sizing: border-box;
   }
   .tile-main {
@@ -81,20 +100,20 @@ export const cardStyles = css`
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: 10px;
-    border-radius: var(--ha-border-radius-md, 8px);
+    gap: 12px;
+    border-radius: var(--radius-sm);
   }
   .tile-icon {
     position: relative;
     flex: none;
-    width: 36px;
-    height: 36px;
+    width: 40px;
+    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: var(--ha-tile-icon-border-radius, var(--ha-border-radius-pill, 9999px));
+    border-radius: 50%;
     color: var(--tile-color);
-    --mdc-icon-size: 24px;
+    --mdc-icon-size: 22px;
   }
   .tile-icon::before {
     content: "";
@@ -102,12 +121,12 @@ export const cardStyles = css`
     inset: 0;
     border-radius: inherit;
     background: var(--tile-color);
-    opacity: 0.2;
-    transition: opacity 180ms ease-in-out;
+    opacity: 0.22;
+    transition: opacity 180ms ease;
   }
   @media (hover: hover) and (pointer: fine) {
     .tile-main:hover .tile-icon::before {
-      opacity: 0.35;
+      opacity: 0.32;
     }
   }
   .tile-icon > * {
@@ -115,23 +134,25 @@ export const cardStyles = css`
   }
   .tile-icon .badge {
     position: absolute;
-    top: -3px;
-    right: -3px;
-    width: 16px;
-    height: 16px;
+    top: -2px;
+    right: -2px;
+    width: 17px;
+    height: 17px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--error-color, #db4437);
-    color: var(--text-primary-color, #fff);
-    --mdc-icon-size: 12px;
+    background: var(--error-color, #FF453A);
+    color: #fff;
+    --mdc-icon-size: 11px;
+    box-shadow: 0 0 0 2px var(--surface);
   }
   .tile-info {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
+    gap: 1px;
   }
   .primary,
   .secondary {
@@ -140,30 +161,31 @@ export const cardStyles = css`
     text-overflow: ellipsis;
   }
   .primary {
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    line-height: 20px;
-    letter-spacing: 0.1px;
+    font-size: 17px;
+    font-weight: 700;
+    line-height: 21px;
+    letter-spacing: -0.3px;
   }
   .secondary {
-    font-size: var(--ha-font-size-s, 12px);
-    line-height: 16px;
-    letter-spacing: 0.4px;
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 17px;
     color: var(--secondary-text-color);
   }
   .battery {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 2px;
+    gap: 3px;
     height: 32px;
-    padding: 0 10px 0 6px;
-    border-radius: var(--ha-badge-border-radius, 16px);
-    border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    padding: 0 11px 0 8px;
+    box-sizing: border-box;
+    border-radius: 999px;
+    background: var(--fill);
+    font-size: 13px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
-    --mdc-icon-size: 18px;
+    --mdc-icon-size: 17px;
   }
   .battery ha-icon {
     color: var(--battery-color, var(--secondary-text-color));
@@ -173,24 +195,24 @@ export const cardStyles = css`
   .alerts {
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
   }
   .alert {
     position: relative;
     display: flex;
-    align-items: flex-start;
-    gap: var(--ha-space-2, 8px);
-    padding: var(--ha-space-3, 12px);
-    border-radius: var(--ha-border-radius-lg, 12px);
+    align-items: center;
+    gap: 10px;
+    padding: 11px 14px;
+    border-radius: var(--radius);
     overflow: hidden;
-    --alert-color: var(--info-color, #039be5);
+    --alert-color: var(--info-color, #0A84FF);
   }
   .alert::before {
     content: "";
     position: absolute;
     inset: 0;
     background: var(--alert-color);
-    opacity: 0.12;
+    opacity: 0.16;
     pointer-events: none;
   }
   .alert > * {
@@ -199,48 +221,51 @@ export const cardStyles = css`
   .alert > ha-icon {
     flex: none;
     color: var(--alert-color);
+    --mdc-icon-size: 20px;
   }
   .alert-text {
     flex: 1;
     min-width: 0;
-    font-size: var(--ha-font-size-m, 14px);
-    line-height: 20px;
+    font-size: 13px;
+    line-height: 18px;
   }
   .alert-title {
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-weight: 600;
+    color: var(--alert-color);
   }
   .alert.warning {
-    --alert-color: var(--warning-color, #ffa600);
+    --alert-color: var(--warning-color, #FF9F0A);
   }
   .alert.error {
-    --alert-color: var(--error-color, #db4437);
+    --alert-color: var(--error-color, #FF453A);
   }
   .alert .text-button {
     align-self: center;
   }
 
-  /* ---------------------------------------------------------- chips */
+  /* ---------------------------------------------------------- chips (iOS pills) */
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
   }
   .chip {
     position: relative;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 32px;
-    padding: 0 12px 0 8px;
+    height: 34px;
+    padding: 0 13px 0 10px;
     box-sizing: border-box;
-    border-radius: var(--ha-badge-border-radius, 16px);
-    border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    border-radius: 999px;
+    border: none;
+    background: var(--fill);
+    font-size: 13px;
+    font-weight: 600;
     line-height: 1.2;
     white-space: nowrap;
     color: var(--primary-text-color);
-    --mdc-icon-size: 18px;
+    --mdc-icon-size: 17px;
     overflow: hidden;
   }
   .chip ha-icon {
@@ -248,43 +273,39 @@ export const cardStyles = css`
   }
   .chip .label {
     color: var(--secondary-text-color);
-    font-weight: var(--ha-font-weight-normal, 400);
+    font-weight: 500;
   }
   .chip.active,
   .chip[aria-pressed="true"] {
-    border-color: var(--card-accent);
+    background: color-mix(in srgb, var(--chip-color, var(--card-accent)) 22%, var(--surface));
+    color: var(--chip-color, var(--card-accent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip-color, var(--card-accent)) 42%, transparent);
     --chip-color: var(--card-accent);
   }
-  .chip.active::before,
-  .chip[aria-pressed="true"]::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--card-accent);
-    opacity: 0.14;
+  .chip.active ha-icon,
+  .chip[aria-pressed="true"] ha-icon {
+    color: var(--chip-color, var(--card-accent));
   }
   .chip > * {
     position: relative;
   }
   @media (hover: hover) and (pointer: fine) {
     button.chip:hover {
-      background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+      background: var(--fill-strong);
+    }
+    button.chip.active:hover,
+    button.chip[aria-pressed="true"]:hover {
+      background: color-mix(in srgb, var(--chip-color, var(--card-accent)) 28%, var(--surface));
     }
   }
 
-  /* ---------------------------------------------------------- map */
+  /* ---------------------------------------------------------- map (frosted glass overlays) */
   .map-wrap {
     position: relative;
-    border-radius: var(--ha-border-radius-lg, 12px);
+    border-radius: 20px;
     overflow: hidden;
-  }
-  .map-wrap::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.12;
-    pointer-events: none;
+    background: var(--surface-2);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
   }
   frhome-dreame-card-map {
     width: 100%;
@@ -292,84 +313,66 @@ export const cardStyles = css`
   }
   .map-hint {
     position: absolute;
-    left: var(--ha-space-2, 8px);
-    bottom: var(--ha-space-2, 8px);
-    max-width: calc(100% - 16px);
-    padding: 4px 10px;
+    left: 10px;
+    bottom: 10px;
+    max-width: calc(100% - 20px);
+    padding: 6px 12px;
     box-sizing: border-box;
-    border-radius: var(--ha-border-radius-pill, 9999px);
-    background: var(--card-background-color, #fff);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-    font-size: var(--ha-font-size-s, 12px);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    backdrop-filter: blur(18px) saturate(1.7);
+    -webkit-backdrop-filter: blur(18px) saturate(1.7);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 4px 16px rgba(0, 0, 0, 0.24);
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 16px;
     color: var(--secondary-text-color);
     pointer-events: none;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
-  /* Controls over the map: they keep the card's height the same in every mode */
+  /* Floating frosted pills at the top-left of the map */
   .map-tools {
     position: absolute;
-    top: var(--ha-space-2, 8px);
-    left: var(--ha-space-2, 8px);
-    max-width: calc(100% - 64px);
+    top: 10px;
+    left: 10px;
+    right: 54px;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
+    pointer-events: none;
   }
-  .map-rooms {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    display: flex;
-    gap: 6px;
-    padding: var(--ha-space-2, 8px);
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
-    /* Fade only on the sides that hide chips (see scroll.ts) */
-    --fade-start: 0px;
-    --fade-end: 0px;
-    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
-    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  .map-tools .chip {
+    pointer-events: auto;
+    height: 34px;
+    background: color-mix(in srgb, var(--surface) 74%, transparent);
+    backdrop-filter: blur(18px) saturate(1.7);
+    -webkit-backdrop-filter: blur(18px) saturate(1.7);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15), 0 4px 16px rgba(0, 0, 0, 0.24);
+    color: var(--primary-text-color);
   }
-  /* Mouse drag (see scroll.ts): no text selection, a closed hand while dragging */
-  .map-rooms {
-    user-select: none;
-    -webkit-user-select: none;
+  .map-tools .chip.active,
+  .map-tools .chip[aria-pressed="true"] {
+    background: color-mix(in srgb, var(--card-accent) 26%, color-mix(in srgb, var(--surface) 78%, transparent));
+    color: var(--card-accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 50%, transparent), 0 4px 16px rgba(0, 0, 0, 0.24);
   }
-  .map-rooms[data-dragging],
-  .map-rooms[data-dragging] * {
-    cursor: grabbing;
+  .map-tools .chip.active ha-icon,
+  .map-tools .chip[aria-pressed="true"] ha-icon {
+    color: var(--card-accent);
   }
-  .map-rooms[data-more-start] {
-    --fade-start: 32px;
-  }
-  .map-rooms[data-more-end] {
-    --fade-end: 32px;
-  }
-  .map-rooms::-webkit-scrollbar {
-    display: none;
-  }
-  /* Floor: icon, name (cut when long) and chevron; the native select covers it without popovers */
   .chip.floor {
-    /* Of the card, not of the tools row: that one is as wide as its chips */
-    max-width: min(200px, 45cqw);
-    padding-right: 6px;
-    cursor: pointer;
-  }
-  span.chip.floor {
-    padding-right: 12px;
-    cursor: default;
+    position: relative;
+    max-width: 170px;
+    padding-right: 7px;
   }
   .chip.floor .chip-value {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .chip.floor ha-icon {
+  .chip.floor .chevron {
     flex: none;
+    margin-left: -2px;
+    color: var(--secondary-text-color);
   }
   .chip.floor select {
     position: absolute;
@@ -381,85 +384,124 @@ export const cardStyles = css`
     cursor: pointer;
     font-size: 16px;
   }
-  .map-tools .chip,
+  /* Bottom room strip: frosted glass pills */
+  .map-rooms {
+    position: absolute;
+    left: 10px;
+    right: 10px;
+    bottom: 10px;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    user-select: none;
+    -webkit-user-select: none;
+    --fade-start: 0px;
+    --fade-end: 0px;
+    -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+    mask-image: linear-gradient(to right, transparent 0, #000 var(--fade-start), #000 calc(100% - var(--fade-end)), transparent 100%);
+  }
+  .map-rooms[data-dragging],
+  .map-rooms[data-dragging] * {
+    cursor: grabbing;
+  }
+  .map-rooms[data-more-start] {
+    --fade-start: 28px;
+  }
+  .map-rooms[data-more-end] {
+    --fade-end: 28px;
+  }
+  .map-rooms::-webkit-scrollbar {
+    display: none;
+  }
   .map-rooms .chip {
     flex: none;
-    border-color: transparent;
-    background: var(--card-background-color, #fff);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    height: 34px;
+    background: color-mix(in srgb, var(--surface) 78%, transparent);
+    backdrop-filter: blur(18px) saturate(1.7);
+    -webkit-backdrop-filter: blur(18px) saturate(1.7);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 4px 14px rgba(0, 0, 0, 0.24);
   }
   .map-rooms .chip[aria-pressed="true"],
   .map-rooms .chip[aria-current="true"] {
     background: var(--card-accent);
-    color: var(--text-primary-color, #fff);
+    color: #fff;
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--card-accent) 42%, transparent);
   }
-  .map-rooms .chip[aria-pressed="true"]::before,
-  .map-rooms .chip[aria-current="true"]::before {
-    display: none;
+  .map-rooms .chip[aria-pressed="true"] ha-icon,
+  .map-rooms .chip[aria-current="true"] ha-icon {
+    color: #fff;
   }
-  .map-rooms .chip.done {
-    color: var(--secondary-text-color);
-  }
-  .map-rooms .chip.done .order {
-    background: var(--success-color, #43a047);
-    color: var(--text-primary-color, #fff);
-  }
-  /* Icons inside the badge take its text color, not the chip's grey icon color */
-  .chip .order ha-icon {
-    color: inherit;
-    --mdc-icon-size: 14px;
-  }
-  /* A badge with an icon is a circle: the side padding is only for two-digit numbers */
-  .chip .order.check {
-    width: 18px;
-    padding: 0;
-  }
-  /* Title at the start of the order strip; just the icon on narrow cards */
-  .strip-label {
+  .map-rooms .strip-label {
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    height: 32px;
-    padding: 0 10px 0 8px;
+    gap: 5px;
+    height: 34px;
+    padding: 0 11px 0 9px;
     box-sizing: border-box;
-    border-radius: var(--ha-badge-border-radius, 16px);
-    background: var(--card-background-color, #fff);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-    font-size: var(--ha-font-size-s, 12px);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 74%, transparent);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    font-size: 12px;
+    font-weight: 600;
     color: var(--secondary-text-color);
-    white-space: nowrap;
-    --mdc-icon-size: 18px;
+    --mdc-icon-size: 16px;
   }
-  @container (max-width: 420px) {
-    .strip-label {
-      padding: 0 7px;
+  @container (max-width: 480px) {
+    .map-rooms .strip-label {
+      padding: 0 9px;
     }
-    .strip-label span {
+    .map-rooms .strip-label span {
       display: none;
     }
   }
-  .chip .order {
-    flex: none;
+  .map-rooms .chip.done {
+    opacity: 0.65;
+  }
+  .map-rooms .chip.done .order {
+    background: var(--success-color, #30D158);
+    color: #fff;
+  }
+  .map-rooms .order.check {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    padding: 0;
+    width: 18px;
     --mdc-icon-size: 12px;
+  }
+  .map-rooms .order.check ha-icon {
+    color: currentColor;
+  }
+  .rooms .chip[aria-pressed="true"] {
+    background: var(--card-accent);
+    color: #fff;
+    box-shadow: none;
+  }
+  .rooms .order,
+  .map-rooms .order {
+    flex: none;
     min-width: 18px;
     height: 18px;
     padding: 0 4px;
     box-sizing: border-box;
     border-radius: 9px;
     background: var(--card-accent);
-    color: var(--text-primary-color, #fff);
-    font-size: var(--ha-font-size-xs, 10px);
+    color: #fff;
+    font-size: 10px;
+    font-weight: 700;
     line-height: 18px;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
   .map-rooms .chip[aria-pressed="true"] .order,
-  .map-rooms .chip[aria-current="true"] .order {
-    background: var(--text-primary-color, #fff);
+  .map-rooms .chip[aria-current="true"] .order,
+  .rooms .chip[aria-pressed="true"] .order {
+    background: #fff;
     color: var(--card-accent);
   }
   .map-placeholder {
@@ -469,73 +511,55 @@ export const cardStyles = css`
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: var(--ha-space-2, 8px);
-    padding: var(--ha-space-4, 16px);
+    gap: 8px;
+    padding: 16px;
     text-align: center;
     color: var(--secondary-text-color);
-    font-size: var(--ha-font-size-s, 12px);
+    font-size: 13px;
     --mdc-icon-size: 32px;
   }
   .map-note {
-    font-size: var(--ha-font-size-s, 12px);
+    font-size: 12px;
     color: var(--secondary-text-color);
   }
 
-  /* ---------------------------------------------------------- segmented modes */
+  /* ---------------------------------------------------------- iOS segmented modes */
   .segmented {
     position: relative;
     display: flex;
-    gap: 4px;
-    padding: 4px;
-    height: 42px;
+    gap: 3px;
+    padding: 3px;
+    height: 44px;
     box-sizing: border-box;
-    border-radius: var(--radius);
-  }
-  .segmented::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
+    border-radius: 14px;
+    background: var(--fill);
   }
   .option {
     position: relative;
     flex: 1 1 auto;
     min-width: 0;
-    padding: 0 6px;
+    padding: 0 8px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border-radius: calc(var(--radius) - 4px);
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    color: var(--primary-text-color);
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--secondary-text-color);
     --mdc-icon-size: 18px;
-  }
-  .option::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--card-accent);
-    opacity: 0;
-    transition: opacity 80ms ease-in-out;
+    transition: background 140ms ease, color 140ms ease, box-shadow 140ms ease, transform 100ms ease;
   }
   @media (hover: hover) and (pointer: fine) {
-    .option:hover::before {
-      opacity: 0.2;
+    .option:hover:not([aria-checked="true"]) {
+      color: var(--primary-text-color);
+      background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
     }
   }
   .option[aria-checked="true"] {
-    color: var(--text-primary-color, #fff);
-  }
-  .option[aria-checked="true"]::before {
-    opacity: 1;
-  }
-  .option > * {
-    position: relative;
+    background: var(--card-accent);
+    color: #fff;
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--card-accent) 34%, transparent);
   }
   .option span {
     overflow: hidden;
@@ -548,11 +572,11 @@ export const cardStyles = css`
     }
   }
 
-  /* ---------------------------------------------------------- quick settings */
+  /* ---------------------------------------------------------- quick settings (borderless iOS tiles) */
   .quick {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
   }
   @container (max-width: 280px) {
     .quick {
@@ -564,28 +588,21 @@ export const cardStyles = css`
     display: flex;
     flex-direction: column;
     justify-content: center;
+    gap: 2px;
     min-width: 0;
-    height: 48px;
-    padding: 0 10px;
+    min-height: 54px;
+    padding: 7px 13px;
     box-sizing: border-box;
     border-radius: var(--radius);
+    background: var(--fill);
     overflow: hidden;
-  }
-  .quick-item::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
-    pointer-events: none;
-    transition: opacity 180ms ease-in-out;
+    transition: background 150ms ease;
   }
   @media (hover: hover) and (pointer: fine) {
-    .quick-item:hover::before {
-      opacity: 0.3;
+    .quick-item:hover {
+      background: var(--fill-strong);
     }
   }
-  /* One ring, on the tile, and only for keyboard focus */
   .quick-item:has(:focus-visible) {
     box-shadow: 0 0 0 2px var(--card-accent);
   }
@@ -593,8 +610,9 @@ export const cardStyles = css`
     position: relative;
   }
   .quick-label {
-    font-size: var(--ha-font-size-xs, 10px);
-    letter-spacing: 0.4px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
     color: var(--secondary-text-color);
     white-space: nowrap;
     overflow: hidden;
@@ -603,12 +621,12 @@ export const cardStyles = css`
   .quick-item > .pill {
     position: static;
     max-width: 100%;
-    height: 20px;
+    height: 22px;
     padding: 0;
+    background: none;
     justify-content: flex-start;
     text-align: start;
   }
-  /* The whole tile opens the menu */
   .quick-item > .pill::after {
     content: "";
     position: absolute;
@@ -619,29 +637,24 @@ export const cardStyles = css`
     outline: none;
     box-shadow: none;
   }
-  .quick-item .pill::before {
-    display: none;
-  }
   .quick-item .pill-value {
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.1px;
   }
   .quick-item .stepper {
-    height: 22px;
+    height: 24px;
     background: none;
     justify-content: space-between;
   }
-  .quick-item .stepper::before {
-    display: none;
-  }
   .quick-item .stepper button {
     width: 28px;
-    height: 22px;
+    height: 24px;
   }
   .quick-item .slider {
     flex: none;
-    height: 22px;
-    gap: 6px;
+    height: 24px;
+    gap: 8px;
   }
   .quick-item .slider input {
     min-width: 0;
@@ -649,13 +662,13 @@ export const cardStyles = css`
   }
   .quick-item .slider-value {
     min-width: 24px;
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 14px;
+    font-weight: 600;
     color: var(--primary-text-color);
     white-space: nowrap;
   }
   .slider-value.wide {
-    min-width: 68px;
+    min-width: 72px;
     white-space: nowrap;
   }
   .quick-note {
@@ -665,7 +678,7 @@ export const cardStyles = css`
   /* ---------------------------------------------------------- shortcuts strip */
   .shortcuts-strip {
     display: flex;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
     overflow-x: auto;
     overscroll-behavior-x: contain;
     scrollbar-width: none;
@@ -693,10 +706,10 @@ export const cardStyles = css`
     flex: none;
   }
 
-  /* ---------------------------------------------------------- action buttons */
+  /* ---------------------------------------------------------- action buttons (Apple squircle) */
   .actions {
     display: flex;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
   }
   .button {
     position: relative;
@@ -704,59 +717,49 @@ export const cardStyles = css`
     z-index: 0;
     flex: 1 1 0;
     min-width: 0;
-    height: 42px;
+    height: 44px;
     display: flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
-    padding: 0 12px;
-    border-radius: var(--radius);
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    padding: 0 14px;
+    border-radius: 14px;
+    background: var(--fill);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.1px;
     color: var(--primary-text-color);
     --mdc-icon-size: 20px;
   }
-  .button::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
-    transition: opacity 180ms ease-in-out;
-    pointer-events: none;
-    z-index: -1;
-  }
   @media (hover: hover) and (pointer: fine) {
-    .button:hover:not(:disabled)::before {
-      opacity: 0.3;
+    .button:hover:not(:disabled) {
+      background: var(--fill-strong);
     }
   }
   .button.primary {
     flex: 2 1 0;
-    color: var(--text-primary-color, #fff);
-  }
-  .button.primary::before {
     background: var(--card-accent);
-    opacity: 1;
+    color: #fff;
+    box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24), 0 4px 14px color-mix(in srgb, var(--card-accent) 32%, transparent);
   }
   @media (hover: hover) and (pointer: fine) {
-    .button.primary:hover:not(:disabled)::before {
-      opacity: 0.9;
+    .button.primary:hover:not(:disabled) {
+      background: color-mix(in srgb, #fff 8%, var(--card-accent));
     }
   }
   .button.icon {
-    flex: 0 0 42px;
+    flex: 0 0 44px;
     padding: 0;
   }
   .button:disabled {
-    color: var(--disabled-text-color, #bdbdbd);
+    color: var(--disabled-text-color, rgba(235, 235, 245, 0.30));
+    opacity: 0.65;
   }
   .button.primary:disabled {
+    background: var(--fill);
     color: var(--secondary-text-color);
-  }
-  .button.primary:disabled::before {
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.35;
+    box-shadow: none;
+    opacity: 0.7;
   }
   .button span {
     overflow: hidden;
@@ -764,11 +767,11 @@ export const cardStyles = css`
     white-space: nowrap;
   }
 
-  /* ---------------------------------------------------------- menu */
+  /* ---------------------------------------------------------- menu (iOS navigation tiles) */
   .menu {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: var(--ha-space-1, 4px);
+    gap: 4px;
   }
   @container (max-width: 420px) {
     .menu {
@@ -780,14 +783,15 @@ export const cardStyles = css`
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 2px;
-    padding: 8px 2px 6px;
-    border-radius: var(--radius);
-    font-size: var(--ha-font-size-xs, 10px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    letter-spacing: 0.2px;
+    justify-content: center;
+    gap: 3px;
+    padding: 8px 4px 7px;
+    border-radius: 14px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: -0.05px;
     color: var(--secondary-text-color);
-    --mdc-icon-size: 22px;
+    --mdc-icon-size: 21px;
     overflow: hidden;
   }
   .menu-item span {
@@ -801,49 +805,52 @@ export const cardStyles = css`
   }
   @media (hover: hover) and (pointer: fine) {
     .menu-item:hover {
-      background: color-mix(in srgb, var(--primary-text-color) 5%, transparent);
+      background: var(--fill);
+      color: var(--primary-text-color);
     }
   }
   .menu-item .dot {
     position: absolute;
     top: 6px;
-    right: calc(50% - 18px);
+    right: calc(50% - 17px);
     width: 8px;
     height: 8px;
     border-radius: 50%;
-    background: var(--warning-color, #ffa600);
+    background: var(--warning-color, #FF9F0A);
+    box-shadow: 0 0 0 2px var(--surface);
   }
 
-  /* ---------------------------------------------------------- dialog */
+  /* ---------------------------------------------------------- dialog (iOS / visionOS sheet) */
   dialog {
-    width: min(580px, 95vw);
-    max-height: min(85vh, 760px);
+    width: min(580px, calc(100vw - 24px));
+    max-height: min(86vh, 780px);
     padding: 0;
     border: none;
     overflow: hidden;
-    border-radius: var(--ha-dialog-border-radius, var(--ha-border-radius-3xl, 24px));
-    background: var(--ha-dialog-surface-background, var(--card-background-color, #fff));
+    border-radius: var(--ha-dialog-border-radius, 28px);
+    background: var(--ha-dialog-surface-background, var(--surface));
     color: var(--primary-text-color);
-    box-shadow: var(--ha-box-shadow-l, 0 16px 32px -6px rgba(0, 0, 0, 0.2));
-    font-family: var(--ha-font-family-body, Roboto, Noto, sans-serif);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.52), inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    font-family: var(--card-font);
     -webkit-font-smoothing: antialiased;
   }
-  /* Sheets with tabs keep one height, so switching tab doesn't make the dialog jump */
   dialog.tabbed {
-    height: min(80vh, 720px);
+    height: min(82vh, 740px);
   }
   dialog[open] {
     display: flex;
     flex-direction: column;
-    animation: dialog-in var(--ha-animation-duration-normal, 250ms) ease-out;
+    animation: dialog-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   dialog::backdrop {
-    background: rgba(0, 0, 0, 0.32);
+    background: rgba(0, 0, 0, 0.52);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
   @keyframes dialog-in {
     from {
       opacity: 0;
-      transform: scale(0.96);
+      transform: translateY(18px) scale(0.97);
     }
   }
   .dialog-header,
@@ -853,68 +860,71 @@ export const cardStyles = css`
   .dialog-header {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-2, 8px);
-    padding: var(--ha-space-4, 16px) var(--ha-space-4, 16px) var(--ha-space-2, 8px) var(--ha-space-6, 24px);
+    gap: 10px;
+    padding: 18px 18px 10px 22px;
   }
-  /* The 40 px close button doesn't add height to the header: the title alone sets it,
-     so the space under the title is the header's own padding */
   .dialog-header .icon-button {
-    margin-block: -6px;
+    width: 34px;
+    height: 34px;
+    background: var(--fill);
+    --mdc-icon-size: 20px;
   }
   .dialog-title {
     flex: 1;
     margin: 0;
-    font-size: var(--ha-font-size-2xl, 24px);
+    font-size: 21px;
     line-height: 1.2;
-    font-weight: var(--ha-font-weight-normal, 400);
+    font-weight: 700;
+    letter-spacing: -0.4px;
   }
   .icon-button {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--secondary-text-color);
-    --mdc-icon-size: 24px;
+    --mdc-icon-size: 22px;
   }
   @media (hover: hover) and (pointer: fine) {
     .icon-button:hover {
-      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+      background: var(--fill-strong);
+      color: var(--primary-text-color);
     }
   }
   .dialog-content {
     flex: 1;
     overflow: auto;
-    padding: 0 var(--ha-space-6, 24px) var(--ha-space-6, 24px);
+    padding: 4px 20px 22px;
     overscroll-behavior: contain;
   }
   .dialog-tabs {
     position: relative;
     display: flex;
-    gap: var(--ha-space-1, 4px);
-    /* With the header's 8 px, 12 px above the chips and 12 px below, down to the divider */
-    padding: var(--ha-space-1, 4px) var(--ha-space-4, 16px) var(--ha-space-3, 12px);
+    gap: 6px;
+    padding: 4px 18px 12px;
     overflow-x: auto;
     scrollbar-width: none;
-    border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    border-bottom: 0.5px solid var(--hairline);
   }
   .dialog-tabs .chip {
     flex: none;
+    height: 32px;
+    font-size: 12.5px;
   }
   @media (max-width: 870px), (max-height: 500px) {
     dialog {
       width: 100vw;
       max-width: 100vw;
       margin: auto 0 0;
-      max-height: 90vh;
-      border-radius: var(--ha-border-radius-2xl, 20px) var(--ha-border-radius-2xl, 20px) 0 0;
+      max-height: 92vh;
+      border-radius: 26px 26px 0 0;
       padding-bottom: var(--safe-area-inset-bottom, 0px);
     }
-    /* Bottom sheet: dvh follows the visible height when the browser bars come and go */
     dialog.tabbed {
-      height: 85vh;
-      height: 85dvh;
+      height: 86vh;
+      height: 86dvh;
     }
     @keyframes dialog-in {
       from {
@@ -924,15 +934,15 @@ export const cardStyles = css`
     }
   }
 
-  /* ---------------------------------------------------------- sheet content */
+  /* ---------------------------------------------------------- sheet content (iOS Inset Grouped Lists) */
   .group,
   .dialog-content > .alert {
-    margin-top: var(--ha-space-4, 16px);
+    margin-top: 16px;
   }
   .group-title {
-    margin: 0 0 var(--ha-space-1, 4px);
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    margin: 0 0 7px 6px;
+    font-size: 12px;
+    font-weight: 600;
     letter-spacing: 0.4px;
     text-transform: uppercase;
     color: var(--secondary-text-color);
@@ -940,13 +950,17 @@ export const cardStyles = css`
   .group-rows {
     display: flex;
     flex-direction: column;
+    background: var(--fill);
+    border-radius: var(--radius);
+    padding: 0 14px;
+    overflow: hidden;
   }
   .row {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-3, 12px);
-    min-height: 48px;
-    border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    gap: 12px;
+    min-height: 50px;
+    border-bottom: 0.5px solid var(--hairline);
   }
   .group-rows > .row:last-child {
     border-bottom: none;
@@ -956,16 +970,17 @@ export const cardStyles = css`
     min-width: 0;
     display: flex;
     align-items: center;
-    gap: var(--ha-space-4, 16px);
-    min-height: 40px;
+    gap: 12px;
+    min-height: 44px;
   }
   .row-icon {
     flex: none;
-    color: var(--state-icon-color, #44739e);
-    --mdc-icon-size: 24px;
+    color: var(--card-accent);
+    --mdc-icon-size: 21px;
   }
   .row-name {
-    font-size: var(--ha-font-size-m, 14px);
+    font-size: 14.5px;
+    font-weight: 500;
     line-height: 20px;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -974,14 +989,16 @@ export const cardStyles = css`
     flex: none;
     max-width: 50%;
     text-align: end;
-    font-size: var(--ha-font-size-m, 14px);
+    font-size: 14px;
+    font-weight: 500;
     color: var(--secondary-text-color);
+    font-variant-numeric: tabular-nums;
   }
   .note,
   .empty {
-    margin: var(--ha-space-2, 8px) 0;
-    font-size: var(--ha-font-size-s, 12px);
-    line-height: 16px;
+    margin: 8px 6px;
+    font-size: 12.5px;
+    line-height: 17px;
     color: var(--secondary-text-color);
   }
 
@@ -990,28 +1007,21 @@ export const cardStyles = css`
     position: relative;
     flex: none;
     max-width: 55%;
-    height: 36px;
+    height: 34px;
     display: inline-flex;
     align-items: center;
-    gap: 2px;
-    padding: 0 6px 0 12px;
+    gap: 3px;
+    padding: 0 8px 0 12px;
     box-sizing: border-box;
-    border-radius: var(--ha-border-radius-pill, 9999px);
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
     overflow: hidden;
     cursor: pointer;
-    --mdc-icon-size: 20px;
-  }
-  .pill::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
-    pointer-events: none;
+    --mdc-icon-size: 18px;
   }
   @media (hover: hover) and (pointer: fine) {
-    .pill:hover::before {
-      opacity: 0.3;
+    .pill:hover {
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
     }
   }
   .pill:focus {
@@ -1029,8 +1039,8 @@ export const cardStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 13px;
+    font-weight: 600;
   }
   .pill-chevron {
     flex: none;
@@ -1047,33 +1057,36 @@ export const cardStyles = css`
     font-size: 16px;
   }
 
-  /* toggle */
+  /* true iOS toggle switch (46x28, Apple Green #30D158 when ON) */
   .toggle {
     position: relative;
     flex: none;
-    width: 36px;
-    height: 20px;
-    border-radius: 10px;
-    background: var(--switch-unchecked-track-color, var(--disabled-color, #bdbdbd));
-    transition: background 150ms ease-in-out;
+    width: 46px;
+    height: 28px;
+    border-radius: 999px;
+    background: rgba(120, 120, 128, 0.36);
+    transition: background 180ms ease;
+  }
+  .toggle:active:not(:disabled) {
+    transform: none;
   }
   .toggle-thumb {
     position: absolute;
     top: 2px;
     left: 2px;
-    width: 16px;
-    height: 16px;
+    width: 24px;
+    height: 24px;
     border-radius: 50%;
-    background: var(--switch-unchecked-button-color, var(--card-background-color, #fff));
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-    transition: transform 150ms ease-in-out;
+    background: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.28);
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .toggle.on {
-    background: var(--switch-checked-track-color, var(--card-accent));
+    background: var(--success-color, #30D158);
   }
   .toggle.on .toggle-thumb {
-    transform: translateX(16px);
-    background: var(--switch-checked-button-color, var(--text-primary-color, #fff));
+    transform: translateX(18px);
+    background: #ffffff;
   }
 
   /* stepper and slider */
@@ -1083,50 +1096,43 @@ export const cardStyles = css`
     display: flex;
     align-items: center;
     gap: 2px;
-    height: 36px;
-    border-radius: var(--ha-border-radius-pill, 9999px);
+    height: 34px;
+    border-radius: 10px;
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
     overflow: hidden;
-  }
-  .stepper::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
-    pointer-events: none;
   }
   .stepper > * {
     position: relative;
   }
   .stepper button {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 50%;
+    border-radius: 8px;
     --mdc-icon-size: 18px;
   }
   @media (hover: hover) and (pointer: fine) {
     .stepper button:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+      background: var(--fill);
     }
   }
   .stepper button:disabled {
-    color: var(--disabled-text-color, #bdbdbd);
+    color: var(--disabled-text-color, rgba(235, 235, 245, 0.30));
   }
   .stepper-value {
     min-width: 40px;
     text-align: center;
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 14px;
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
   .slider {
     flex: 0 1 220px;
     display: flex;
     align-items: center;
-    gap: var(--ha-space-2, 8px);
+    gap: 10px;
   }
   .slider input {
     flex: 1;
@@ -1136,18 +1142,21 @@ export const cardStyles = css`
   .slider-value {
     min-width: 44px;
     text-align: end;
-    font-size: var(--ha-font-size-s, 12px);
+    font-size: 13px;
+    font-weight: 600;
     color: var(--secondary-text-color);
     font-variant-numeric: tabular-nums;
   }
   .time {
     font: inherit;
-    font-size: 16px;
+    font-size: 15px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
     color: var(--primary-text-color);
-    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent);
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
     border: none;
-    border-radius: var(--ha-border-radius-md, 8px);
-    padding: 6px 8px;
+    border-radius: 10px;
+    padding: 6px 10px;
     color-scheme: light dark;
   }
 
@@ -1156,20 +1165,20 @@ export const cardStyles = css`
     flex: none;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    min-height: 36px;
-    min-width: 36px;
+    gap: 5px;
+    min-height: 34px;
+    min-width: 34px;
     justify-content: center;
-    padding: 0 10px;
-    border-radius: var(--ha-border-radius-pill, 9999px);
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
     color: var(--card-accent);
     --mdc-icon-size: 18px;
   }
   @media (hover: hover) and (pointer: fine) {
     .text-button:hover {
-      background: color-mix(in srgb, var(--card-accent) 12%, transparent);
+      background: color-mix(in srgb, var(--card-accent) 14%, transparent);
     }
   }
   a.text-button {
@@ -1177,17 +1186,17 @@ export const cardStyles = css`
   }
   .text-button.strong {
     background: var(--card-accent);
-    color: var(--text-primary-color, #fff);
+    color: #fff;
   }
   .confirm,
   .confirm-line {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-1, 4px);
+    gap: 4px;
   }
   .confirm-line {
     flex-wrap: wrap;
-    font-size: var(--ha-font-size-s, 12px);
+    font-size: 12.5px;
   }
   .confirm-line span {
     flex: 1;
@@ -1196,8 +1205,8 @@ export const cardStyles = css`
   /* progress bar */
   .bar {
     position: relative;
-    height: 8px;
-    border-radius: 4px;
+    height: 7px;
+    border-radius: 999px;
     overflow: hidden;
     --bar-color: var(--card-accent);
   }
@@ -1215,57 +1224,48 @@ export const cardStyles = css`
     background: var(--bar-color);
   }
   .bar.warning {
-    --bar-color: var(--warning-color, #ffa600);
+    --bar-color: var(--warning-color, #FF9F0A);
   }
   .bar.error {
-    --bar-color: var(--error-color, #db4437);
+    --bar-color: var(--error-color, #FF453A);
   }
   .progress-row {
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-1, 4px);
-    font-size: var(--ha-font-size-s, 12px);
+    gap: 5px;
+    font-size: 12.5px;
+    padding: 10px 0;
   }
 
-  /* station action tiles */
+  /* station action tiles (borderless Apple tiles) */
   .action-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-    gap: var(--ha-space-2, 8px);
-    margin-top: var(--ha-space-1, 4px);
+    grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+    gap: 8px;
+    margin-top: 4px;
   }
   .action-tile {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
-    min-height: 72px;
-    padding: 10px 12px;
+    gap: 8px;
+    min-height: 76px;
+    padding: 12px 13px;
     box-sizing: border-box;
     border-radius: var(--radius);
+    background: var(--fill);
     text-align: start;
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    line-height: 16px;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 17px;
     overflow: hidden;
     --mdc-icon-size: 22px;
   }
-  .action-tile::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.2;
-    transition: opacity 180ms ease-in-out;
-  }
   @media (hover: hover) and (pointer: fine) {
-    .action-tile:hover::before {
-      opacity: 0.3;
+    .action-tile:hover {
+      background: var(--fill-strong);
     }
-  }
-  .action-tile > * {
-    position: relative;
   }
   .action-tile ha-state-icon {
     color: var(--card-accent);
@@ -1273,6 +1273,7 @@ export const cardStyles = css`
   .action-tile.confirming {
     justify-content: space-between;
     grid-column: span 2;
+    background: color-mix(in srgb, var(--warning-color, #FF9F0A) 16%, var(--surface));
   }
   .group-head {
     display: flex;
@@ -1282,33 +1283,32 @@ export const cardStyles = css`
   }
   .floor-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: var(--ha-space-2, 8px);
-    margin-top: var(--ha-space-1, 4px);
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+    gap: 10px;
+    margin-top: 6px;
   }
   .floor-card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px;
+    gap: 7px;
+    padding: 9px;
     border-radius: var(--radius);
-    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-    background: var(--secondary-background-color, rgba(0, 0, 0, 0.04));
+    background: var(--fill);
     text-align: start;
     cursor: pointer;
     color: var(--primary-text-color);
   }
   .floor-card.active {
-    border-color: var(--card-accent);
-    background: color-mix(in srgb, var(--card-accent) 12%, transparent);
+    background: color-mix(in srgb, var(--card-accent) 18%, var(--surface));
+    box-shadow: inset 0 0 0 1.5px var(--card-accent);
     cursor: default;
   }
   .floor-card img {
     width: 100%;
     aspect-ratio: 4 / 3;
     object-fit: contain;
-    border-radius: calc(var(--radius) * 0.6);
-    background: var(--card-background-color, #fff);
+    border-radius: 10px;
+    background: var(--surface);
     display: block;
   }
   .floor-meta {
@@ -1319,15 +1319,15 @@ export const cardStyles = css`
     min-width: 0;
   }
   .floor-name {
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 13px;
+    font-weight: 600;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .floor-badge {
     font-size: 11px;
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-weight: 700;
     color: var(--card-accent);
     flex: none;
   }
@@ -1336,13 +1336,13 @@ export const cardStyles = css`
   .ring {
     position: relative;
     flex: none;
-    --tone: var(--success-color, #43a047);
+    --tone: var(--success-color, #30D158);
   }
   .ring.warning {
-    --tone: var(--warning-color, #ffa600);
+    --tone: var(--warning-color, #FF9F0A);
   }
   .ring.error {
-    --tone: var(--error-color, #db4437);
+    --tone: var(--error-color, #FF453A);
   }
   .ring svg {
     display: block;
@@ -1352,7 +1352,7 @@ export const cardStyles = css`
   .ring-track {
     fill: none;
     stroke: var(--tone);
-    stroke-opacity: 0.18;
+    stroke-opacity: 0.2;
   }
   .ring-value {
     fill: none;
@@ -1372,38 +1372,38 @@ export const cardStyles = css`
     position: relative;
     display: flex;
     align-items: center;
-    gap: var(--ha-space-4, 16px);
-    margin-top: var(--ha-space-3, 12px);
-    padding: var(--ha-space-4, 16px);
-    border-radius: var(--ha-border-radius-lg, 12px);
+    gap: 16px;
+    margin-top: 12px;
+    padding: 16px;
+    border-radius: 18px;
     overflow: hidden;
-    --tone: var(--success-color, #43a047);
+    --tone: var(--success-color, #30D158);
   }
   .mt-summary.warning {
-    --tone: var(--warning-color, #ffa600);
+    --tone: var(--warning-color, #FF9F0A);
   }
   .mt-summary.error {
-    --tone: var(--error-color, #db4437);
+    --tone: var(--error-color, #FF453A);
   }
   .mt-summary::before {
     content: "";
     position: absolute;
     inset: 0;
     background: var(--tone);
-    opacity: 0.1;
+    opacity: 0.14;
     pointer-events: none;
   }
   .mt-summary > * {
     position: relative;
   }
   .mt-summary-pct {
-    font-size: var(--ha-font-size-xl, 20px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 20px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
     color: var(--primary-text-color);
   }
   .mt-summary-pct small {
-    font-size: var(--ha-font-size-xs, 10px);
+    font-size: 11px;
     color: var(--secondary-text-color);
   }
   .mt-summary-text {
@@ -1411,42 +1411,42 @@ export const cardStyles = css`
     flex-direction: column;
     gap: 2px;
     min-width: 0;
-    font-size: var(--ha-font-size-s, 12px);
-    line-height: 16px;
+    font-size: 13px;
+    line-height: 17px;
   }
   .mt-summary-title {
-    font-size: var(--ha-font-size-l, 16px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
     line-height: 22px;
   }
   .mt-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--ha-space-2, 8px);
-    margin-top: var(--ha-space-2, 8px);
+    gap: 8px;
+    margin-top: 8px;
   }
   .mt-tile {
     position: relative;
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-2, 8px);
-    padding: var(--ha-space-3, 12px);
-    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    gap: 8px;
+    padding: 13px;
+    background: var(--fill);
     border-radius: var(--radius);
     overflow: hidden;
   }
-  /* Worn parts stand out with a light tint of their tone */
   .mt-tile.warning::before,
   .mt-tile.error::before {
     content: "";
     position: absolute;
     inset: 0;
-    background: var(--warning-color, #ffa600);
-    opacity: 0.08;
+    background: var(--warning-color, #FF9F0A);
+    opacity: 0.12;
     pointer-events: none;
   }
   .mt-tile.error::before {
-    background: var(--error-color, #db4437);
+    background: var(--error-color, #FF453A);
   }
   .mt-tile > * {
     position: relative;
@@ -1454,30 +1454,29 @@ export const cardStyles = css`
   .mt-tile-head {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-3, 12px);
-    border-radius: var(--ha-border-radius-md, 8px);
+    gap: 12px;
+    border-radius: var(--radius-sm);
   }
   .mt-tile-text {
     display: flex;
     flex-direction: column;
     min-width: 0;
-    font-size: var(--ha-font-size-s, 12px);
+    font-size: 12.5px;
     line-height: 16px;
   }
-  /* Long names ("Onboard dirty water tank") take two lines rather than an ellipsis */
   .mt-name {
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    line-height: 20px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 19px;
   }
   .mt-pct {
-    font-size: var(--ha-font-size-l, 16px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    line-height: 22px;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 21px;
     font-variant-numeric: tabular-nums;
   }
   .mt-reset {
@@ -1486,40 +1485,36 @@ export const cardStyles = css`
   .mt-confirm {
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-1, 4px);
-    font-size: var(--ha-font-size-s, 12px);
+    gap: 4px;
+    font-size: 12.5px;
   }
   .mt-confirm .confirm {
     justify-content: flex-end;
   }
-  /* Percentage above the time left on tiles; side by side in the phone list */
   .mt-meta {
     display: flex;
     flex-direction: column;
   }
-  /* Phones: one grouped list with dividers. Each row has a small ring, the name on one
-     line, "33% · 10 h left" below it and an icon-only reset button; the confirm
-     appears under the row. */
   @media (max-width: 480px) {
     .mt-summary {
-      gap: var(--ha-space-3, 12px);
-      padding: var(--ha-space-3, 12px);
+      gap: 12px;
+      padding: 13px;
     }
     .mt-summary .ring {
       width: 56px !important;
       height: 56px !important;
     }
     .mt-summary-pct {
-      font-size: var(--ha-font-size-l, 16px);
+      font-size: 16px;
     }
     .mt-summary-title {
-      font-size: var(--ha-font-size-m, 14px);
+      font-size: 14.5px;
       line-height: 20px;
     }
     .mt-grid {
       grid-template-columns: minmax(0, 1fr);
       gap: 0;
-      border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      background: var(--fill);
       border-radius: var(--radius);
       overflow: hidden;
     }
@@ -1527,13 +1522,13 @@ export const cardStyles = css`
       flex-direction: row;
       flex-wrap: wrap;
       align-items: center;
-      gap: var(--ha-space-2, 8px);
-      padding: var(--ha-space-2, 8px) var(--ha-space-1, 4px) var(--ha-space-2, 8px) var(--ha-space-3, 12px);
-      border: none;
+      gap: 8px;
+      padding: 10px 6px 10px 12px;
+      background: transparent;
       border-radius: 0;
     }
     .mt-tile + .mt-tile {
-      border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+      border-top: 0.5px solid var(--hairline);
     }
     .mt-tile-head {
       flex: 1;
@@ -1553,11 +1548,11 @@ export const cardStyles = css`
     .mt-meta {
       flex-direction: row;
       align-items: baseline;
-      gap: var(--ha-space-1, 4px);
+      gap: 4px;
       white-space: nowrap;
     }
     .mt-pct {
-      font-size: var(--ha-font-size-s, 12px);
+      font-size: 12.5px;
       line-height: 16px;
       color: var(--primary-text-color);
     }
@@ -1575,7 +1570,7 @@ export const cardStyles = css`
     }
     .mt-confirm {
       flex-basis: 100%;
-      padding-right: var(--ha-space-2, 8px);
+      padding-right: 8px;
     }
   }
 
@@ -1583,25 +1578,25 @@ export const cardStyles = css`
   .room-list {
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-2, 8px);
-    margin-top: var(--ha-space-3, 12px);
+    gap: 8px;
+    margin-top: 12px;
   }
   .room-card {
-    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    background: var(--fill);
     border-radius: var(--radius);
-    padding: 0 var(--ha-space-3, 12px);
+    padding: 0 14px;
   }
   .room-head {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-3, 12px);
-    min-height: 52px;
+    gap: 12px;
+    min-height: 54px;
   }
   .room-dot {
     position: relative;
     flex: none;
-    width: 32px;
-    height: 32px;
+    width: 34px;
+    height: 34px;
     border-radius: 50%;
     display: flex;
     align-items: center;
@@ -1615,7 +1610,7 @@ export const cardStyles = css`
     inset: 0;
     border-radius: inherit;
     background: var(--room-color);
-    opacity: 0.2;
+    opacity: 0.22;
   }
   .room-dot > * {
     position: relative;
@@ -1623,19 +1618,20 @@ export const cardStyles = css`
   .room-name {
     flex: 1;
     min-width: 0;
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 15px;
+    font-weight: 600;
   }
   .order-badge {
     flex: none;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 6px;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 7px;
     box-sizing: border-box;
-    border-radius: 11px;
-    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 35%, transparent);
-    font-size: var(--ha-font-size-s, 12px);
-    line-height: 22px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
+    font-size: 12px;
+    font-weight: 700;
+    line-height: 24px;
     text-align: center;
     font-variant-numeric: tabular-nums;
   }
@@ -1646,64 +1642,57 @@ export const cardStyles = css`
     gap: 2px;
   }
   .order-move {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
     border-radius: 50%;
     display: flex;
     align-items: center;
     justify-content: center;
     color: var(--secondary-text-color);
-    --mdc-icon-size: 16px;
+    --mdc-icon-size: 17px;
   }
   .order-move:disabled {
-    color: var(--disabled-text-color, #bdbdbd);
+    color: var(--disabled-text-color, rgba(235, 235, 245, 0.30));
     opacity: 0.45;
   }
   @media (hover: hover) and (pointer: fine) {
     .order-move:hover:not(:disabled) {
-      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+      background: var(--fill-strong);
       color: var(--primary-text-color);
     }
   }
   .chevron {
     flex: none;
     color: var(--secondary-text-color);
-    transition: transform 150ms ease-in-out;
+    transition: transform 150ms ease;
   }
   .room-card.open .chevron {
     transform: rotate(180deg);
   }
   .room-card .group-rows {
-    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    background: transparent;
+    padding: 0;
+    border-radius: 0;
+    border-top: 0.5px solid var(--hairline);
   }
 
-  /* remote control pad: four directions around stop, like a game pad */
+  /* remote control pad */
   .dpad {
     position: relative;
     display: grid;
-    grid-template-columns: repeat(3, 64px);
-    grid-template-rows: repeat(3, 64px);
-    gap: var(--ha-space-2, 8px);
+    grid-template-columns: repeat(3, 66px);
+    grid-template-rows: repeat(3, 66px);
+    gap: 8px;
     justify-content: center;
-    margin: var(--ha-space-4, 16px) auto;
-    padding: var(--ha-space-3, 12px);
+    margin: 18px auto;
+    padding: 14px;
     width: max-content;
     border-radius: 50%;
+    background: var(--fill);
     outline: none;
-  }
-  .dpad::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    background: var(--disabled-color, #bdbdbd);
-    opacity: 0.15;
   }
   .dpad:focus-visible {
     box-shadow: 0 0 0 2px var(--card-accent);
-  }
-  .dpad > * {
-    position: relative;
   }
   .dpad-btn,
   .dpad-stop {
@@ -1718,45 +1707,40 @@ export const cardStyles = css`
     --mdc-icon-size: 28px;
   }
   .dpad-btn {
-    background: var(--card-background-color, #fff);
+    background: var(--surface);
     color: var(--primary-text-color);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.24);
   }
   .dpad-btn.active {
     background: var(--card-accent);
-    color: var(--text-primary-color, #fff);
+    color: #fff;
   }
-  .dpad-btn.forward {
-    grid-area: 1 / 2;
-  }
-  .dpad-btn.left {
-    grid-area: 2 / 1;
-  }
+  .dpad-btn.forward { grid-area: 1 / 2; }
+  .dpad-btn.left { grid-area: 2 / 1; }
   .dpad-stop {
     grid-area: 2 / 2;
-    background: color-mix(in srgb, var(--error-color, #db4437) 14%, transparent);
-    color: var(--error-color, #db4437);
+    background: color-mix(in srgb, var(--error-color, #FF453A) 20%, transparent);
+    color: var(--error-color, #FF453A);
   }
-  .dpad-btn.right {
-    grid-area: 2 / 3;
-  }
-  .dpad-btn.back {
-    grid-area: 3 / 2;
-  }
+  .dpad-btn.right { grid-area: 2 / 3; }
+  .dpad-btn.back { grid-area: 3 / 2; }
   .remote-row {
     display: flex;
     justify-content: center;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
   }
 
   /* history */
   .runs {
     display: flex;
     flex-direction: column;
+    background: var(--fill);
+    border-radius: var(--radius);
+    padding: 0 14px;
   }
   .run {
-    border-bottom: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-    padding: var(--ha-space-2, 8px) 0;
+    border-bottom: 0.5px solid var(--hairline);
+    padding: 11px 0;
   }
   .run:last-child {
     border-bottom: none;
@@ -1764,48 +1748,49 @@ export const cardStyles = css`
   .run-head {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-3, 12px);
+    gap: 12px;
   }
   .run-icon {
     flex: none;
     --mdc-icon-size: 22px;
   }
   .run-icon.ok {
-    color: var(--success-color, #43a047);
+    color: var(--success-color, #30D158);
   }
   .run-icon.ko {
-    color: var(--warning-color, #ffa600);
+    color: var(--warning-color, #FF9F0A);
   }
   .run-text {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    font-size: var(--ha-font-size-s, 12px);
-    line-height: 16px;
+    font-size: 12.5px;
+    line-height: 17px;
   }
   .run-date {
-    font-size: var(--ha-font-size-m, 14px);
+    font-size: 14.5px;
+    font-weight: 600;
     line-height: 20px;
   }
   .run-map {
     display: block;
     width: 100%;
-    margin-top: var(--ha-space-2, 8px);
-    border-radius: var(--ha-border-radius-md, 8px);
-    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 15%, transparent);
+    margin-top: 10px;
+    border-radius: 12px;
+    background: var(--surface);
   }
   .obstacles {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: var(--ha-space-2, 8px);
-    margin-top: var(--ha-space-1, 4px);
+    grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+    gap: 10px;
+    margin-top: 6px;
   }
   .obstacle {
     margin: 0;
     border-radius: var(--radius);
     overflow: hidden;
-    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+    background: var(--fill);
   }
   .obstacle img,
   .obstacle-ph {
@@ -1815,21 +1800,19 @@ export const cardStyles = css`
     width: 100%;
     aspect-ratio: 4 / 3;
     object-fit: cover;
-    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent);
+    background: var(--surface);
     color: var(--secondary-text-color);
   }
   .obstacle figcaption {
     display: flex;
     flex-direction: column;
-    padding: 6px 8px;
-    font-size: var(--ha-font-size-s, 12px);
+    gap: 2px;
+    padding: 8px 10px;
+    font-size: 12.5px;
     line-height: 16px;
   }
 
-  /* ---------------------------------------------------------- wide cards (landscape tablets, wide dashboards)
-     Header, status and menu in one row, the map at full width, modes next to the actions and
-     the quick settings in one row: the whole card in one screen. Margins instead of a row gap,
-     so a missing part leaves no hole. */
+  /* ---------------------------------------------------------- wide cards (landscape tablets, wide dashboards) */
   @container (min-width: 900px) {
     .layout {
       display: grid;
@@ -1837,33 +1820,35 @@ export const cardStyles = css`
       grid-template-rows: auto auto minmax(160px, max-content);
       grid-auto-rows: auto;
       align-content: start;
-      gap: 0 var(--ha-space-3, 12px);
+      gap: 0 12px;
     }
     .layout > * {
       grid-column: 1 / -1;
-      margin-top: var(--ha-space-3, 12px);
+      margin-top: 12px;
     }
     .layout > .tile {
       grid-area: 1 / 1 / auto / span 3;
       margin-top: 0;
     }
+    .layout:not(:has(> .status)) > .tile {
+      grid-column-end: 8;
+    }
     .layout > .status {
       grid-area: 1 / 4 / auto / span 4;
       align-self: center;
-      /* Next to the battery, at the distance between two badges; on the other side up to the menu */
-      margin-inline: calc(-1 * var(--ha-space-2, 8px)) calc(-1 * var(--ha-space-3, 12px));
+      margin-inline: -8px -12px;
     }
     .layout > .menu {
       grid-area: 1 / 8 / auto / -1;
       align-self: center;
       display: flex;
       justify-content: flex-end;
+      gap: 2px;
     }
     .menu-item {
       flex: 0 1 auto;
-      min-width: 48px;
-      /* Tighter on 10 inch tablets, where the longest names would be cut */
-      padding-inline: clamp(4px, calc(1cqw - 6px), 12px);
+      min-width: 52px;
+      padding-inline: clamp(6px, calc(1cqw - 4px), 12px);
     }
     .menu-item .dot {
       right: calc(50% - 16px);
@@ -1878,7 +1863,6 @@ export const cardStyles = css`
     .layout > .map-wrap {
       grid-row: 3;
     }
-    /* Leaves room for Home Assistant's header and for the rows above and below the map */
     frhome-dreame-card-map {
       max-height: max(240px, calc(100vh - 280px));
     }
@@ -1904,7 +1888,6 @@ export const cardStyles = css`
       grid-row: 9;
       grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     }
-    /* Parts hidden in the config: their neighbours take the room */
     .layout:not(:has(> .map-wrap)) {
       grid-template-rows: none;
     }
@@ -1918,26 +1901,24 @@ export const cardStyles = css`
     .layout:not(:has(> .segmented)) > .actions {
       grid-column-start: 1;
     }
-    /* Only card of the page (panel view): the map takes the height the rest leaves, never more than its shape */
     :host([layout="panel"]) .layout {
-      height: max(480px, calc(var(--screen-height, 100vh) - var(--ha-space-3, 12px) - var(--safe-area-inset-bottom, 0px)));
+      height: max(480px, calc(var(--screen-height, 100vh) - 12px - var(--safe-area-inset-bottom, 0px)));
     }
     :host([layout="panel"]) frhome-dreame-card-map {
       max-height: 100%;
     }
   }
 
-  /* ---------------------------------------------------------- scheduler */
+  /* ---------------------------------------------------------- scheduler (iOS native look) */
   .sched-top {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: var(--ha-space-3, 12px);
-    padding: var(--ha-space-3, 12px);
-    margin-bottom: var(--ha-space-3, 12px);
-    border-radius: var(--ha-border-radius-lg, 12px);
-    background: color-mix(in srgb, var(--card-accent) 10%, var(--card-background-color, #fff));
-    border: 1px solid color-mix(in srgb, var(--card-accent) 25%, transparent);
+    gap: 12px;
+    padding: 13px 14px;
+    margin-top: 12px;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--card-accent) 14%, var(--surface));
   }
   .sched-next {
     display: flex;
@@ -1951,20 +1932,21 @@ export const cardStyles = css`
     color: var(--card-accent);
   }
   .sched-next-label {
-    font-size: var(--ha-font-size-xs, 11px);
+    font-size: 11.5px;
+    font-weight: 600;
     color: var(--secondary-text-color);
   }
   .sched-next-value {
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 14.5px;
+    font-weight: 600;
     line-height: 1.3;
   }
   .sched-add {
     flex: none;
     height: 36px;
-    padding: 0 14px;
-    border-radius: var(--ha-border-radius-pill, 9999px);
-    font-size: var(--ha-font-size-s, 13px);
+    padding: 0 15px;
+    border-radius: 999px;
+    font-size: 13px;
   }
   .sched-empty {
     display: flex;
@@ -1972,34 +1954,33 @@ export const cardStyles = css`
     align-items: center;
     text-align: center;
     gap: 6px;
-    padding: 28px 16px;
-    border-radius: var(--ha-border-radius-lg, 12px);
-    border: 1px dashed var(--divider-color, rgba(0, 0, 0, 0.16));
+    padding: 30px 18px;
+    border-radius: 18px;
+    background: var(--fill);
     --mdc-icon-size: 36px;
     color: var(--secondary-text-color);
   }
   .sched-empty-title {
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 15px;
+    font-weight: 600;
     color: var(--primary-text-color);
   }
   .sched-list {
     display: flex;
     flex-direction: column;
-    gap: var(--ha-space-2, 8px);
+    gap: 8px;
   }
   .sched-card {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-2, 8px);
-    padding: var(--ha-space-3, 12px);
-    border-radius: var(--ha-border-radius-lg, 12px);
-    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
-    background: color-mix(in srgb, var(--primary-text-color) 2%, var(--card-background-color, #fff));
-    transition: opacity 150ms ease;
+    gap: 10px;
+    padding: 13px 14px;
+    border-radius: 18px;
+    background: var(--fill);
+    transition: opacity 160ms ease, background 150ms ease;
   }
   .sched-card.disabled {
-    opacity: 0.56;
+    opacity: 0.52;
   }
   .sched-card-main {
     flex: 1;
@@ -2016,10 +1997,10 @@ export const cardStyles = css`
     flex-wrap: wrap;
   }
   .sched-time {
-    font-size: 20px;
-    font-weight: var(--ha-font-weight-bold, 600);
+    font-size: 22px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.4px;
     line-height: 1;
   }
   .sched-days-mini {
@@ -2027,23 +2008,24 @@ export const cardStyles = css`
     gap: 3px;
   }
   .sched-days-mini span {
-    width: 20px;
-    height: 20px;
+    width: 21px;
+    height: 21px;
     border-radius: 50%;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    font-size: 10px;
-    font-weight: 600;
+    font-size: 10.5px;
+    font-weight: 700;
     color: var(--secondary-text-color);
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
   }
   .sched-days-mini span.on {
     background: var(--card-accent);
-    color: var(--text-primary-color, #fff);
+    color: #fff;
   }
   .sched-target {
-    font-size: var(--ha-font-size-s, 13px);
+    font-size: 13.5px;
+    font-weight: 500;
     line-height: 1.3;
   }
   .sched-badges {
@@ -2055,36 +2037,38 @@ export const cardStyles = css`
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 8px;
-    border-radius: var(--ha-border-radius-pill, 9999px);
+    padding: 3px 9px;
+    border-radius: 999px;
     font-size: 11px;
+    font-weight: 600;
     color: var(--secondary-text-color);
-    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    background: color-mix(in srgb, var(--surface) 58%, transparent);
     --mdc-icon-size: 13px;
   }
   .sched-card-right {
     flex: none;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .sched-ed-bar {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: var(--ha-space-2, 8px);
+    margin-top: 8px;
   }
   .sched-ed-title {
-    font-size: var(--ha-font-size-m, 15px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: -0.2px;
   }
   .sched-block {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: var(--ha-space-3, 12px);
-    border-radius: var(--ha-border-radius-lg, 12px);
-    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+    gap: 11px;
+    padding: 14px;
+    border-radius: var(--radius);
+    background: var(--fill);
   }
   .sched-time-row {
     display: flex;
@@ -2093,30 +2077,30 @@ export const cardStyles = css`
     gap: 12px;
   }
   .sched-time-label {
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 15px;
+    font-weight: 600;
   }
   .sched-time-input {
     font: inherit;
-    font-size: 20px;
-    font-weight: 600;
+    font-size: 21px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
-    padding: 6px 12px;
-    border-radius: var(--ha-border-radius-md, 10px);
-    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.2)));
-    background: color-mix(in srgb, var(--primary-text-color) 4%, var(--card-background-color, #fff));
-    color: var(--primary-text-color);
+    padding: 6px 13px;
+    border-radius: 12px;
+    border: none;
+    background: color-mix(in srgb, var(--surface) 75%, transparent);
+    color: var(--card-accent);
     color-scheme: light dark;
   }
   .sched-seg {
     position: relative;
     display: flex;
-    gap: 4px;
-    padding: 4px;
+    gap: 3px;
+    padding: 3px;
     min-height: 40px;
     box-sizing: border-box;
-    border-radius: var(--radius);
-    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent);
+    border-radius: 12px;
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
   }
   .sched-seg-opt {
     position: relative;
@@ -2127,16 +2111,16 @@ export const cardStyles = css`
     align-items: center;
     justify-content: center;
     gap: 6px;
-    border-radius: calc(var(--radius) - 4px);
-    font-size: var(--ha-font-size-s, 12px);
-    font-weight: var(--ha-font-weight-medium, 500);
-    color: var(--primary-text-color);
-    --mdc-icon-size: 18px;
-    transition: background 120ms ease, color 120ms ease;
+    border-radius: 9px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--secondary-text-color);
+    --mdc-icon-size: 17px;
   }
   .sched-seg-opt[aria-checked="true"] {
     background: var(--card-accent);
-    color: var(--text-primary-color, #fff);
+    color: #fff;
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--card-accent) 32%, transparent);
   }
   .sched-seg-opt span {
     overflow: hidden;
@@ -2144,13 +2128,13 @@ export const cardStyles = css`
     white-space: nowrap;
   }
   .sched-row {
-    padding: 8px 0;
-    min-height: 52px;
+    padding: 10px 0;
+    min-height: 54px;
   }
   .sched-row-icon {
     flex: none;
-    color: var(--state-icon-color, #44739e);
-    --mdc-icon-size: 22px;
+    color: var(--card-accent);
+    --mdc-icon-size: 21px;
   }
   .sched-row-text {
     flex: 1;
@@ -2160,12 +2144,13 @@ export const cardStyles = css`
     gap: 2px;
   }
   .sched-row-label {
-    font-size: var(--ha-font-size-m, 14px);
+    font-size: 14.5px;
+    font-weight: 500;
     line-height: 1.3;
     color: var(--primary-text-color);
   }
   .sched-row-sub {
-    font-size: var(--ha-font-size-xs, 12px);
+    font-size: 12px;
     line-height: 1.35;
     color: var(--secondary-text-color);
   }
@@ -2180,17 +2165,15 @@ export const cardStyles = css`
   }
   .sched-day-btn {
     height: 36px;
-    border-radius: var(--ha-border-radius-md, 10px);
-    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.14)));
+    border-radius: 10px;
     font-size: 12px;
-    font-weight: 500;
+    font-weight: 600;
     color: var(--primary-text-color);
-    background: transparent;
+    background: color-mix(in srgb, var(--surface) 60%, transparent);
   }
   .sched-day-btn[aria-pressed="true"] {
     background: var(--card-accent);
-    border-color: var(--card-accent);
-    color: var(--text-primary-color, #fff);
+    color: #fff;
   }
   .sched-presets,
   .sched-rooms-grid {
@@ -2201,35 +2184,34 @@ export const cardStyles = css`
   .sched-subrow {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 7px;
   }
   .sched-alarm-cond {
     align-items: flex-start;
-    padding-top: 10px;
-    padding-bottom: 10px;
+    padding-top: 12px;
+    padding-bottom: 12px;
   }
   .sched-alarm-cond .sched-row-text {
-    gap: 6px;
+    gap: 8px;
   }
   .sched-footer {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--ha-space-2, 8px);
-    margin-top: var(--ha-space-3, 12px);
+    gap: 8px;
+    margin-top: 16px;
   }
   .sched-footer .button {
     flex: 1 1 120px;
-    height: 42px;
+    height: 44px;
   }
   .sched-footer .button.danger {
     flex: 0 1 auto;
-    color: var(--error-color, #db4437);
-    border-color: color-mix(in srgb, var(--error-color, #db4437) 40%, transparent);
+    background: color-mix(in srgb, var(--error-color, #FF453A) 16%, transparent);
+    color: var(--error-color, #FF453A);
   }
   .sched-footer .button.danger.confirming {
-    background: var(--error-color, #db4437);
+    background: var(--error-color, #FF453A);
     color: #fff;
-    border-color: var(--error-color, #db4437);
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -2240,50 +2222,53 @@ export const cardStyles = css`
   }
 `;
 
-/** The option menu of selects (a Popover), shared by the card and the tile card features. */
+/** Frosted-glass iOS option menu & obstacle popover, shared by the card and the tile card features. */
 export const menuStyles = css`
-  /* ---------------------------------------------------------- option menu (like Home Assistant's menus) */
   .select-menu {
     position: fixed;
     inset: auto;
     margin: 0;
-    padding: var(--ha-space-2, 8px) 0;
+    padding: 6px;
+    min-width: 170px;
+    max-width: min(290px, calc(100vw - 16px));
+    max-height: min(320px, calc(100vh - 16px));
+    overflow: auto;
     box-sizing: border-box;
-    min-width: 200px;
-    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-    border-radius: var(--ha-border-radius-lg, 12px);
-    background: var(--card-background-color, #fff);
+    border: none;
+    border-radius: 18px;
+    background: color-mix(in srgb, var(--card-background-color, #1C1C1E) 88%, transparent);
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
     color: var(--primary-text-color);
-    box-shadow: var(--ha-box-shadow-m, 0 2px 6px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.16));
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    font-family: var(--ha-font-family-body, Roboto, Noto, sans-serif);
-    -webkit-font-smoothing: antialiased;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.44), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
+    font-family: var(--primary-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif);
   }
-  /* Obstacle panel: same surface as the menus, photo on top */
   .obstacle-pop {
     position: fixed;
     inset: auto;
     margin: 0;
     padding: 0;
     box-sizing: border-box;
-    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-    border-radius: var(--ha-border-radius-lg, 12px);
-    background: var(--card-background-color, #fff);
+    border: none;
+    border-radius: 20px;
+    background: color-mix(in srgb, var(--card-background-color, #1C1C1E) 90%, transparent);
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
     color: var(--primary-text-color);
-    box-shadow: var(--ha-box-shadow-m, 0 2px 6px rgba(0, 0, 0, 0.12), 0 8px 24px rgba(0, 0, 0, 0.16));
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.46), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14);
     overflow: hidden;
-    font-family: var(--ha-font-family-body, Roboto, Noto, sans-serif);
+    font-family: var(--primary-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif);
   }
-  .obstacle-pop:popover-open {
-    animation: menu-in var(--ha-animation-duration-fast, 150ms) ease-out;
+  .obstacle-pop:popover-open,
+  .select-menu:popover-open {
+    animation: menu-in 160ms cubic-bezier(0.22, 1, 0.36, 1);
   }
   .obstacle-photo {
     display: block;
     width: 100%;
     aspect-ratio: 4 / 3;
     object-fit: cover;
-    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent);
+    background: rgba(118, 118, 128, 0.2);
   }
   .obstacle-photo.none {
     display: flex;
@@ -2295,60 +2280,58 @@ export const menuStyles = css`
   .obstacle-info {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: var(--ha-space-3, 12px);
-    font-size: var(--ha-font-size-s, 12px);
-    line-height: 16px;
+    gap: 3px;
+    padding: 12px 14px;
+    font-size: 12.5px;
+    line-height: 17px;
   }
   .obstacle-info strong {
-    font-size: var(--ha-font-size-m, 14px);
-    font-weight: var(--ha-font-weight-medium, 500);
+    font-size: 14.5px;
+    font-weight: 600;
     line-height: 20px;
   }
   .obstacle-action {
     align-self: flex-start;
     margin-top: 4px;
-    padding: 0 8px;
+    padding: 0 10px;
     min-height: 30px;
     --mdc-icon-size: 16px;
-  }
-  .select-menu:popover-open {
-    animation: menu-in var(--ha-animation-duration-fast, 150ms) ease-out;
   }
   @keyframes menu-in {
     from {
       opacity: 0;
-      transform: translateY(-4px);
+      transform: translateY(-6px) scale(0.98);
     }
   }
   .menu-option {
     display: flex;
     align-items: center;
-    gap: var(--ha-space-3, 12px);
+    gap: 10px;
     width: 100%;
-    min-height: 48px;
-    padding: 0 var(--ha-space-4, 16px) 0 var(--ha-space-3, 12px);
+    min-height: 42px;
+    padding: 0 12px;
     box-sizing: border-box;
+    border-radius: 12px;
     text-align: start;
-    font-size: var(--ha-font-size-m, 14px);
+    font-size: 14px;
+    font-weight: 500;
     line-height: 20px;
     color: var(--primary-text-color);
-    --mdc-icon-size: 20px;
+    --mdc-icon-size: 18px;
   }
   @media (hover: hover) and (pointer: fine) {
     .menu-option:hover {
-      background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
     }
   }
   .menu-option:focus-visible {
     outline: none;
-    border-radius: 0;
     background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
   }
   .menu-option[aria-selected="true"] {
-    color: var(--card-accent);
-    font-weight: var(--ha-font-weight-medium, 500);
-    background: color-mix(in srgb, var(--card-accent) 12%, transparent);
+    color: var(--card-accent, #0A84FF);
+    font-weight: 600;
+    background: color-mix(in srgb, var(--card-accent, #0A84FF) 16%, transparent);
   }
   .menu-check {
     flex: none;

@@ -485,8 +485,9 @@ export class DreameCardMap extends LitElement {
       user-select: none;
       -webkit-user-select: none;
       touch-action: pan-y;
-      border-radius: var(--ha-border-radius-lg, 12px);
-      --map-accent: var(--card-accent, var(--primary-color));
+      border-radius: 20px;
+      --map-accent: var(--card-accent, var(--primary-color, #0A84FF));
+      font-family: var(--primary-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif);
     }
     :host([interactive]) {
       touch-action: none;
@@ -516,7 +517,7 @@ export class DreameCardMap extends LitElement {
       vector-effect: non-scaling-stroke;
     }
     .halo-mask {
-      fill: color-mix(in srgb, var(--disabled-color, #bdbdbd) 12%, var(--card-background-color, #fff));
+      fill: var(--maison-surface-2, color-mix(in srgb, var(--primary-text-color, #fff) 6%, var(--card-background-color, #1C1C1E)));
     }
     .room {
       fill: var(--room-color);
@@ -714,14 +715,16 @@ export class DreameCardMap extends LitElement {
       display: flex;
       align-items: center;
       gap: 4px;
-      max-width: 140px;
-      padding: 2px 8px 2px 4px;
+      max-width: 148px;
+      padding: 3px 9px 3px 5px;
       box-sizing: border-box;
-      border-radius: var(--ha-border-radius-pill, 9999px);
-      background: var(--card-background-color, #fff);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-      font-size: var(--ha-font-size-xs, 10px);
-      font-weight: var(--ha-font-weight-medium, 500);
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--card-background-color, #1C1C1E) 78%, transparent);
+      backdrop-filter: blur(14px) saturate(1.6);
+      -webkit-backdrop-filter: blur(14px) saturate(1.6);
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16), 0 3px 10px rgba(0, 0, 0, 0.28);
+      font-size: 11px;
+      font-weight: 600;
       line-height: 16px;
       color: var(--primary-text-color);
       white-space: nowrap;
@@ -810,29 +813,38 @@ export class DreameCardMap extends LitElement {
     }
     .controls {
       position: absolute;
-      top: var(--ha-space-2, 8px);
-      right: var(--ha-space-2, 8px);
+      top: 10px;
+      right: 10px;
       display: flex;
       flex-direction: column;
-      gap: var(--ha-space-1, 4px);
+      border-radius: 14px;
+      overflow: hidden;
+      background: color-mix(in srgb, var(--card-background-color, #1C1C1E) 74%, transparent);
+      backdrop-filter: blur(18px) saturate(1.7);
+      -webkit-backdrop-filter: blur(18px) saturate(1.7);
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15), 0 4px 16px rgba(0, 0, 0, 0.24);
     }
     .controls button {
       width: 36px;
       height: 36px;
-      border-radius: var(--ha-border-radius-md, 8px);
-      border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, #e0e0e0));
-      background: var(--card-background-color, #fff);
+      border: none;
+      background: transparent;
       color: var(--primary-text-color);
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
       padding: 0;
-      --mdc-icon-size: 20px;
+      --mdc-icon-size: 19px;
+      -webkit-tap-highlight-color: transparent;
+      transition: background 140ms ease;
+    }
+    .controls button + button {
+      border-top: 0.5px solid rgba(255, 255, 255, 0.10);
     }
     @media (hover: hover) and (pointer: fine) {
       .controls button:hover {
-        background: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color, #fff));
+        background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
       }
     }
     .controls button:focus-visible {

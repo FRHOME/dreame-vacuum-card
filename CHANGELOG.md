@@ -2,6 +2,14 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.15-frhome.1] - 2026-12-27
+
+### UI Redesign ("Maison" / Apple Home / iOS)
+- **Complete visual overhaul aligned with the Maison / Apple Home dashboard**: SF Pro typography, Apple system color palette (`#0A84FF` accent, `#30D158` toggles/success, `#FF9F0A` warnings, `#FF453A` alerts), borderless layered surfaces (`var(--maison-fill)`, `var(--maison-surface-2)`), `22px` card radius, `28px` blurred-backdrop modal sheets, and subtle tactile press feedback (`scale(0.97)`).
+- **Frosted glass map overlays**: floor selector, next-run Planning pill, room chips strip, room labels, and grouped zoom controls now use frosted glass capsules (`backdrop-filter: blur(18px) saturate(1.7)`) with hairline borders over a deep clean map canvas.
+- **iOS inset grouped settings & true iOS switches**: all sheet lists (*Cleaning*, *Rooms*, *Planning*, *Station*, *Maintenance*, *Settings*, *History*) render as borderless inset grouped cards with `46x28` Apple Green switches, rounded segmented controls, and frosted-glass option menus.
+- **Header space fix on wide screens**: expands the robot header cleanly across unused status columns when idle so the robot name and status text no longer truncate unnecessarily.
+
 ## [0.1.14-frhome.2] - 2026-12-27
 
 ### Fixes
