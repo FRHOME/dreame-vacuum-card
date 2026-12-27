@@ -2,6 +2,13 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.14-frhome.2] - 2026-12-27
+
+### Fixes
+- **Scheduler render crash (`host.t` unbound `this`)**: fixed unbound prototype method callbacks passed to `targetDescription`, `presetDescription`, and `wetnessLabel` that threw `TypeError` during Lit rendering when opening Custom mode or viewing saved schedules.
+- **Scheduler toggles, rows, slider, and mobile segmented controls**: replaced unstyled `.switch` / `.list` / `.row-text` / `.slider-control` markup with the card's real `.toggle` + `.toggle-thumb`, `.group-rows`, `.sched-row-*`, `.slider`, and dedicated `.sched-seg` styles so every toggle, slider, and segmented option renders crisply and responds to every tap on mobile, tablet, and desktop.
+- **Explicit `target` on `todo.*` service calls**: passes `{ entity_id }` in the `target` parameter for `todo.add_item`, `todo.update_item`, and `todo.remove_item`, and listens to both `input` and `change` events on the time picker with dark/light `color-scheme`.
+
 ## [0.1.14-frhome.1] - 2026-12-27
 
 ### Features

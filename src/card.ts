@@ -174,6 +174,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
   private _shownSheet?: SheetName;
   schedules: ScheduleEntry[] = [];
   schedulesLoading = false;
+  scheduleSaving = false;
   scheduleDraft?: { uid?: string; enabled: boolean; config: ScheduleConfig };
   private _scheduleKey?: string;
   private _scheduleReq = 0;
@@ -708,31 +709,37 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const entity = this.scheduleEntity;
     const draft = this.scheduleDraft;
     const hass = this._hass;
-    if (!entity || !draft || !hass) return;
+    if (!entity || !draft || !hass || this.scheduleSaving) return;
+    this.scheduleSaving = true;
+    this.requestUpdate();
     const cfg = draft.config;
-    const summary = buildScheduleSummary(cfg, targetDescription(cfg, this.vacuum, (k, v) => this.t(k, v)), (k, v) => this.t(k, v));
+    const t = (k: StringKey, v?: Record<string, string | number>) => this.t(k, v);
+    const summary = buildScheduleSummary(cfg, targetDescription(cfg, this.vacuum, t), t);
     const description = JSON.stringify(cfg);
     try {
       if (draft.uid) {
-        await hass.callService("todo", "update_item", {
-          entity_id: entity,
-          item: draft.uid,
-          rename: summary,
-          status: draft.enabled ? "needs_action" : "completed",
-          description,
-        });
+        await hass.callService(
+          "todo",
+          "update_item",
+          {
+            item: draft.uid,
+            rename: summary,
+            status: draft.enabled ? "needs_action" : "completed",
+            description,
+          },
+          { entity_id: entity },
+        );
       } else {
-        await hass.callService("todo", "add_item", {
-          entity_id: entity,
-          item: summary,
-          description,
-        });
+        await hass.callService("todo", "add_item", { item: summary, description }, { entity_id: entity });
       }
       this.scheduleDraft = undefined;
       this.confirming = undefined;
       await this._loadSchedules(entity);
     } catch (err: any) {
       this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: this.t("error.service", { msg: err?.message ?? String(err) }) }, bubbles: true, composed: true }));
+    } finally {
+      this.scheduleSaving = false;
+      this.requestUpdate();
     }
   }
 
@@ -745,11 +752,12 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     this.schedules = sortSchedules(this.schedules.map((s) => (s.uid === entry.uid ? { ...s, enabled: nextEnabled } : s)));
     this.requestUpdate();
     try {
-      await hass.callService("todo", "update_item", {
-        entity_id: entity,
-        item: entry.uid,
-        status: nextEnabled ? "needs_action" : "completed",
-      });
+      await hass.callService(
+        "todo",
+        "update_item",
+        { item: entry.uid, status: nextEnabled ? "needs_action" : "completed" },
+        { entity_id: entity },
+      );
       await this._loadSchedules(entity);
     } catch (err: any) {
       await this._loadSchedules(entity);
@@ -762,7 +770,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const hass = this._hass;
     if (!entity || !hass) return;
     try {
-      await hass.callService("todo", "remove_item", { entity_id: entity, item: entry.uid });
+      await hass.callService("todo", "remove_item", { item: entry.uid }, { entity_id: entity });
       this.scheduleDraft = undefined;
       this.confirming = undefined;
       await this._loadSchedules(entity);

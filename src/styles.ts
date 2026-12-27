@@ -2106,6 +2106,72 @@ export const cardStyles = css`
     border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.2)));
     background: color-mix(in srgb, var(--primary-text-color) 4%, var(--card-background-color, #fff));
     color: var(--primary-text-color);
+    color-scheme: light dark;
+  }
+  .sched-seg {
+    position: relative;
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    min-height: 40px;
+    box-sizing: border-box;
+    border-radius: var(--radius);
+    background: color-mix(in srgb, var(--disabled-color, #bdbdbd) 20%, transparent);
+  }
+  .sched-seg-opt {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 6px 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    border-radius: calc(var(--radius) - 4px);
+    font-size: var(--ha-font-size-s, 12px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color);
+    --mdc-icon-size: 18px;
+    transition: background 120ms ease, color 120ms ease;
+  }
+  .sched-seg-opt[aria-checked="true"] {
+    background: var(--card-accent);
+    color: var(--text-primary-color, #fff);
+  }
+  .sched-seg-opt span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .sched-row {
+    padding: 8px 0;
+    min-height: 52px;
+  }
+  .sched-row-icon {
+    flex: none;
+    color: var(--state-icon-color, #44739e);
+    --mdc-icon-size: 22px;
+  }
+  .sched-row-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .sched-row-label {
+    font-size: var(--ha-font-size-m, 14px);
+    line-height: 1.3;
+    color: var(--primary-text-color);
+  }
+  .sched-row-sub {
+    font-size: var(--ha-font-size-xs, 12px);
+    line-height: 1.35;
+    color: var(--secondary-text-color);
+  }
+  .sched-slider {
+    flex: 1 1 auto;
+    width: 100%;
   }
   .sched-days-row {
     display: grid;
@@ -2142,7 +2208,7 @@ export const cardStyles = css`
     padding-top: 10px;
     padding-bottom: 10px;
   }
-  .sched-alarm-cond .row-text {
+  .sched-alarm-cond .sched-row-text {
     gap: 6px;
   }
   .sched-footer {

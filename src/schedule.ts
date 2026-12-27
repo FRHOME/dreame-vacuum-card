@@ -60,17 +60,21 @@ export interface NextRun {
   isTomorrow: boolean;
 }
 
+export type TranslateFn = (key: StringKey, vars?: Record<string, string | number>) => string;
+
 export interface ScheduleHost {
   hass: HomeAssistant;
   vacuum?: HassEntity;
-  t(key: StringKey, vars?: Record<string, string | number>): string;
+  t: TranslateFn;
   st(id?: string): HassEntity | undefined;
+  value(id: string): string | undefined;
   scheduleEntity?: string;
   scheduleScript?: string;
   alarmEntity?: string;
   alarmMotionBypassEntity?: string;
   schedules: ScheduleEntry[];
   schedulesLoading: boolean;
+  scheduleSaving: boolean;
   scheduleDraft?: { uid?: string; enabled: boolean; config: ScheduleConfig };
   confirming?: string;
   confirmAction(key: string, run: () => void): void;
@@ -200,7 +204,7 @@ export function nextScheduledRun(entries: ScheduleEntry[], now = new Date()): Ne
 }
 
 /** Formats days into a compact localized string (e.g. "Lun, Mer, Ven" or "Tous les jours"). */
-export function formatDays(days: number[], t: ScheduleHost["t"]): string {
+export function formatDays(days: number[], t: TranslateFn): string {
   const sorted = [...days].sort((a, b) => a - b);
   if (sorted.length === 7) return t("schedule.every_day");
   if (sorted.length === 5 && sorted[0] === 1 && sorted[4] === 5) return t("schedule.weekdays");
@@ -218,7 +222,7 @@ export function formatDays(days: number[], t: ScheduleHost["t"]): string {
 }
 
 /** Human-readable summary written into the `local_todo` item's title. */
-export function buildScheduleSummary(cfg: ScheduleConfig, targetLabel: string, t: ScheduleHost["t"]): string {
+export function buildScheduleSummary(cfg: ScheduleConfig, targetLabel: string, t: TranslateFn): string {
   return `${cfg.time} · ${formatDays(cfg.days, t)} · ${targetLabel}`;
 }
 
@@ -250,7 +254,7 @@ function availableFloors(vacuum: HassEntity | undefined): string[] {
 }
 
 /** Localized short label for a schedule's cleaning target. */
-export function targetDescription(cfg: ScheduleConfig, vacuum: HassEntity | undefined, t: ScheduleHost["t"]): string {
+export function targetDescription(cfg: ScheduleConfig, vacuum: HassEntity | undefined, t: TranslateFn): string {
   if (cfg.target === "rooms") {
     const floorRooms = roomsForFloor(vacuum, cfg.floor);
     const names = cfg.rooms
@@ -266,7 +270,7 @@ export function targetDescription(cfg: ScheduleConfig, vacuum: HassEntity | unde
   return t("mode.all");
 }
 
-function presetDescription(cfg: ScheduleConfig, t: ScheduleHost["t"]): string {
+function presetDescription(cfg: ScheduleConfig, t: TranslateFn): string {
   if (cfg.preset === "current") return t("schedule.preset_current");
   if (cfg.preset === "cleangenius") {
     return cfg.cleangenius === "deep_cleaning" ? t("schedule.cg_deep") : t("schedule.cg_routine");
@@ -280,7 +284,7 @@ function presetDescription(cfg: ScheduleConfig, t: ScheduleHost["t"]): string {
   return t(modeKey[cfg.cleaning_mode] ?? "schedule.preset_custom");
 }
 
-function wetnessLabel(v: number, t: ScheduleHost["t"]): string {
+function wetnessLabel(v: number, t: TranslateFn): string {
   const band = v <= 10 ? t("wetness.dry") : v <= 22 ? t("wetness.moist") : t("wetness.wet");
   return `${band} · ${v}`;
 }
@@ -324,15 +328,28 @@ const DAY_KEYS: StringKey[] = [
   "schedule.day_7",
 ];
 
+/** Renders the card's native styled toggle switch (matching controls.ts `.toggle`). */
+function schedToggle(checked: boolean, label: string, onClick: (e: Event) => void): TemplateResult {
+  return html`<button
+    type="button"
+    class="toggle ${checked ? "on" : ""}"
+    role="switch"
+    aria-checked=${checked ? "true" : "false"}
+    aria-label=${label}
+    @click=${onClick}
+  ><span class="toggle-thumb"></span></button>`;
+}
+
 /** Renders the Scheduler sheet: either the schedule list or the 4-block guided editor. */
 export function scheduleSheet(host: ScheduleHost): TemplateResult {
-  if (host.scheduleDraft) return scheduleEditor(host, host.scheduleDraft);
+  const t: TranslateFn = (k, v) => host.t(k, v);
+  if (host.scheduleDraft) return scheduleEditor(host, host.scheduleDraft, t);
 
   const entity = host.scheduleEntity;
   const next = nextScheduledRun(host.schedules);
   const bypassId = host.alarmMotionBypassEntity;
   const bypassSt = host.st(bypassId);
-  const bypassOn = bypassSt?.state === "on";
+  const bypassOn = bypassId ? (host.value(bypassId) ?? bypassSt?.state) === "on" : false;
   const suspended = host.st("input_boolean.dreame_alarme_mouvement_suspendu")?.state === "on";
   const nativeSchedules: any[] = Array.isArray(host.vacuum?.attributes.schedule) ? host.vacuum!.attributes.schedule : [];
 
@@ -340,19 +357,19 @@ export function scheduleSheet(host: ScheduleHost): TemplateResult {
     return html`<div class="group">
       <div class="sched-empty">
         <ha-icon icon="mdi:calendar-clock-outline"></ha-icon>
-        <div class="sched-empty-title">${host.t("schedule.not_configured")}</div>
-        <div class="muted">${host.t("schedule.not_configured_hint")}</div>
+        <div class="sched-empty-title">${t("schedule.not_configured")}</div>
+        <div class="muted">${t("schedule.not_configured_hint")}</div>
       </div>
-      ${nativeSchedulesSection(host, nativeSchedules)}
+      ${nativeSchedulesSection(t, nativeSchedules)}
     </div>`;
   }
 
   const nextDayText = next
     ? next.isToday
-      ? host.t("schedule.today")
+      ? t("schedule.today")
       : next.isTomorrow
-        ? host.t("schedule.tomorrow")
-        : host.t(DAY_KEYS[next.day - 1])
+        ? t("schedule.tomorrow")
+        : t(DAY_KEYS[next.day - 1])
     : "";
 
   return html`
@@ -360,29 +377,27 @@ export function scheduleSheet(host: ScheduleHost): TemplateResult {
       <div class="sched-next">
         <ha-icon icon=${next ? "mdi:calendar-check-outline" : "mdi:calendar-blank-outline"}></ha-icon>
         <div>
-          <div class="sched-next-label">${host.t(next ? "schedule.next_run" : "schedule.none_active")}</div>
+          <div class="sched-next-label">${t(next ? "schedule.next_run" : "schedule.none_active")}</div>
           ${next
-            ? html`<div class="sched-next-value">${nextDayText} ${next.time} · ${targetDescription(next.entry.config, host.vacuum, host.t)}</div>`
+            ? html`<div class="sched-next-value">${nextDayText} ${next.time} · ${targetDescription(next.entry.config, host.vacuum, t)}</div>`
             : nothing}
         </div>
       </div>
-      <button class="button primary sched-add" @click=${() => host.startNewSchedule()}>
-        <ha-icon icon="mdi:plus"></ha-icon><span>${host.t("schedule.add")}</span>
+      <button type="button" class="button primary sched-add" @click=${() => host.startNewSchedule()}>
+        <ha-icon icon="mdi:plus"></ha-icon><span>${t("schedule.add")}</span>
       </button>
     </div>
 
     ${bypassSt && bypassId
       ? html`<div class="group">
-          <div class="list">
-            <div class="row sched-alarm-row">
-              <ha-icon icon="mdi:motion-sensor-off"></ha-icon>
-              <div class="row-text">
-                <span class="row-label">${host.t("schedule.global_bypass_title")}</span>
-                <span class="row-sub">${host.t(suspended ? "schedule.bypass_active_now" : "schedule.global_bypass_sub")}</span>
+          <div class="group-rows">
+            <div class="row sched-row">
+              <ha-icon class="sched-row-icon" icon="mdi:motion-sensor-off"></ha-icon>
+              <div class="sched-row-text">
+                <span class="sched-row-label">${t("schedule.global_bypass_title")}</span>
+                <span class="sched-row-sub">${t(suspended ? "schedule.bypass_active_now" : "schedule.global_bypass_sub")}</span>
               </div>
-              <button class="switch" role="switch" aria-checked=${bypassOn ? "true" : "false"}
-                aria-label=${host.t("schedule.global_bypass_title")}
-                @click=${() => host.toggleSwitch(bypassId)}></button>
+              ${schedToggle(bypassOn, t("schedule.global_bypass_title"), () => host.toggleSwitch(bypassId))}
             </div>
           </div>
         </div>`
@@ -390,32 +405,32 @@ export function scheduleSheet(host: ScheduleHost): TemplateResult {
 
     <div class="group">
       ${host.schedulesLoading && !host.schedules.length
-        ? html`<div class="empty">${host.t("map.loading")}</div>`
+        ? html`<div class="empty">${t("map.loading")}</div>`
         : !host.schedules.length
           ? html`<div class="sched-empty">
               <ha-icon icon="mdi:calendar-plus-outline"></ha-icon>
-              <div class="sched-empty-title">${host.t("schedule.empty_title")}</div>
-              <div class="muted">${host.t("schedule.empty_sub")}</div>
+              <div class="sched-empty-title">${t("schedule.empty_title")}</div>
+              <div class="muted">${t("schedule.empty_sub")}</div>
             </div>`
           : html`<div class="sched-list">
-              ${host.schedules.map((entry) => scheduleCard(host, entry))}
+              ${host.schedules.map((entry) => scheduleCard(host, entry, t))}
             </div>`}
     </div>
 
-    ${nativeSchedulesSection(host, nativeSchedules)}
+    ${nativeSchedulesSection(t, nativeSchedules)}
   `;
 }
 
-function scheduleCard(host: ScheduleHost, entry: ScheduleEntry): TemplateResult {
+function scheduleCard(host: ScheduleHost, entry: ScheduleEntry, t: TranslateFn): TemplateResult {
   const c = entry.config;
-  const target = targetDescription(c, host.vacuum, host.t);
-  const preset = presetDescription(c, host.t);
+  const target = targetDescription(c, host.vacuum, t);
+  const preset = presetDescription(c, t);
   const badges: Array<{ icon: string; text: string }> = [];
   if (c.require_floor && c.floor) badges.push({ icon: "mdi:layers-outline", text: c.floor });
   if (c.passes > 1 && c.target === "rooms") badges.push({ icon: "mdi:repeat", text: `×${c.passes}` });
-  if (c.alarm_mode === "armed") badges.push({ icon: "mdi:shield-lock-outline", text: host.t("schedule.badge_armed") });
-  if (c.alarm_mode === "disarmed") badges.push({ icon: "mdi:shield-off-outline", text: host.t("schedule.badge_disarmed") });
-  if (c.bypass_motion && host.alarmEntity) badges.push({ icon: "mdi:motion-sensor-off", text: host.t("schedule.badge_motion") });
+  if (c.alarm_mode === "armed") badges.push({ icon: "mdi:shield-lock-outline", text: t("schedule.badge_armed") });
+  if (c.alarm_mode === "disarmed") badges.push({ icon: "mdi:shield-off-outline", text: t("schedule.badge_disarmed") });
+  if (c.bypass_motion && host.alarmEntity) badges.push({ icon: "mdi:motion-sensor-off", text: t("schedule.badge_motion") });
 
   return html`<div class="sched-card ${entry.enabled ? "" : "disabled"}">
     <div class="sched-card-main" role="button" tabindex="0"
@@ -424,7 +439,7 @@ function scheduleCard(host: ScheduleHost, entry: ScheduleEntry): TemplateResult 
       <div class="sched-card-head">
         <span class="sched-time">${c.time}</span>
         <div class="sched-days-mini">
-          ${[1, 2, 3, 4, 5, 6, 7].map((d) => html`<span class=${c.days.includes(d) ? "on" : ""}>${host.t(DAY_KEYS[d - 1]).slice(0, 1)}</span>`)}
+          ${[1, 2, 3, 4, 5, 6, 7].map((d) => html`<span class=${c.days.includes(d) ? "on" : ""}>${t(DAY_KEYS[d - 1]).slice(0, 1)}</span>`)}
         </div>
       </div>
       <div class="sched-target">${target} · <span class="muted">${preset}</span></div>
@@ -435,10 +450,11 @@ function scheduleCard(host: ScheduleHost, entry: ScheduleEntry): TemplateResult 
         : nothing}
     </div>
     <div class="sched-card-right">
-      <button class="switch" role="switch" aria-checked=${entry.enabled ? "true" : "false"}
-        aria-label=${`${c.time} ${target}`}
-        @click=${(e: Event) => { e.stopPropagation(); host.toggleSchedule(entry); }}></button>
-      <button class="icon-button" aria-label=${host.t("schedule.edit")} title=${host.t("schedule.edit")}
+      ${schedToggle(entry.enabled, `${c.time} ${target}`, (e: Event) => {
+        e.stopPropagation();
+        void host.toggleSchedule(entry);
+      })}
+      <button type="button" class="icon-button" aria-label=${t("schedule.edit")} title=${t("schedule.edit")}
         @click=${() => host.editSchedule(entry)}>
         <ha-icon icon="mdi:pencil-outline"></ha-icon>
       </button>
@@ -446,31 +462,34 @@ function scheduleCard(host: ScheduleHost, entry: ScheduleEntry): TemplateResult 
   </div>`;
 }
 
-function nativeSchedulesSection(host: ScheduleHost, nativeSchedules: any[]): TemplateResult | typeof nothing {
+function nativeSchedulesSection(t: TranslateFn, nativeSchedules: any[]): TemplateResult | typeof nothing {
   if (!nativeSchedules.length) return nothing;
   return html`<div class="group">
-    <div class="group-title">${host.t("schedule.native_title")}</div>
-    <div class="list">
-      ${nativeSchedules.map((s: any, idx: number) => html`<div class="row">
-        <ha-icon icon="mdi:cellphone-link"></ha-icon>
-        <div class="row-text">
-          <span class="row-label">${s.time ?? s.hour !== undefined ? `${String(s.hour ?? 0).padStart(2, "0")}:${String(s.minute ?? 0).padStart(2, "0")}` : `#${idx + 1}`}</span>
-          <span class="row-sub">${host.t("schedule.native_sub")}</span>
-        </div>
-        <span class="row-value">${s.enabled === false ? host.t("common.off") : host.t("common.on")}</span>
-      </div>`)}
+    <div class="group-title">${t("schedule.native_title")}</div>
+    <div class="group-rows">
+      ${nativeSchedules.map((s: any, idx: number) => {
+        const timeStr = s.time ?? (s.hour !== undefined ? `${String(s.hour ?? 0).padStart(2, "0")}:${String(s.minute ?? 0).padStart(2, "0")}` : `#${idx + 1}`);
+        return html`<div class="row sched-row">
+          <ha-icon class="sched-row-icon" icon="mdi:cellphone-link"></ha-icon>
+          <div class="sched-row-text">
+            <span class="sched-row-label">${timeStr}</span>
+            <span class="sched-row-sub">${t("schedule.native_sub")}</span>
+          </div>
+          <span class="row-value">${s.enabled === false ? t("common.off") : t("common.on")}</span>
+        </div>`;
+      })}
     </div>
   </div>`;
 }
 
-function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: boolean; config: ScheduleConfig }): TemplateResult {
+function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: boolean; config: ScheduleConfig }, t: TranslateFn): TemplateResult {
   const c = draft.config;
   const floors = availableFloors(host.vacuum);
   const activeFloor = c.floor || floors[0] || "";
   const floorRooms = roomsForFloor(host.vacuum, activeFloor);
   const shortcuts = Object.values((host.vacuum?.attributes.shortcuts ?? {}) as Record<string, { id: number; name: string }>);
   const isMopping = c.cleaning_mode === "mopping" || c.cleaning_mode === "sweeping_and_mopping" || c.cleaning_mode === "mopping_after_sweeping";
-  const canSave = c.days.length > 0 && (c.target !== "rooms" || c.rooms.length > 0) && (c.target !== "shortcut" || c.shortcut !== null);
+  const canSave = !host.scheduleSaving && c.days.length > 0 && (c.target !== "rooms" || c.rooms.length > 0) && (c.target !== "shortcut" || c.shortcut !== null);
   const delKey = `sched-del-${draft.uid}`;
   const confirmingDel = host.confirming === delKey;
 
@@ -480,66 +499,70 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
   };
   const toggleRoom = (id: number) => {
     const next = c.rooms.includes(id) ? c.rooms.filter((x) => x !== id) : [...c.rooms, id];
-    host.updateScheduleDraft({ rooms: next });
+    host.updateScheduleDraft({ rooms: next, floor: activeFloor });
+  };
+  const onTimeChange = (e: Event) => {
+    const val = (e.target as HTMLInputElement).value;
+    if (TIME_RE.test(val)) host.updateScheduleDraft({ time: val });
   };
 
   return html`
     <div class="sched-ed-bar">
-      <button class="text-button" @click=${() => host.cancelScheduleEdit()}>
-        <ha-icon icon="mdi:arrow-left"></ha-icon><span>${host.t("schedule.back")}</span>
+      <button type="button" class="text-button" @click=${() => host.cancelScheduleEdit()}>
+        <ha-icon icon="mdi:arrow-left"></ha-icon><span>${t("schedule.back")}</span>
       </button>
-      <span class="sched-ed-title">${host.t(draft.uid ? "schedule.edit_title" : "schedule.new_title")}</span>
+      <span class="sched-ed-title">${t(draft.uid ? "schedule.edit_title" : "schedule.new_title")}</span>
     </div>
 
     <!-- 1. When -->
     <div class="group">
-      <div class="group-title">${host.t("schedule.section_when")}</div>
+      <div class="group-title">${t("schedule.section_when")}</div>
       <div class="sched-block">
         <div class="sched-time-row">
-          <label class="sched-time-label" for="sched-time">${host.t("schedule.time")}</label>
+          <label class="sched-time-label" for="sched-time">${t("schedule.time")}</label>
           <input id="sched-time" class="sched-time-input" type="time" .value=${c.time}
-            @change=${(e: Event) => {
-              const val = (e.target as HTMLInputElement).value;
-              if (TIME_RE.test(val)) host.updateScheduleDraft({ time: val });
-            }} />
+            @input=${onTimeChange} @change=${onTimeChange} />
         </div>
-        <div class="sched-days-row" role="group" aria-label=${host.t("schedule.days")}>
+        <div class="sched-days-row" role="group" aria-label=${t("schedule.days")}>
           ${[1, 2, 3, 4, 5, 6, 7].map((d) => html`<button type="button" class="sched-day-btn"
             aria-pressed=${c.days.includes(d) ? "true" : "false"}
-            @click=${() => toggleDay(d)}>${host.t(DAY_KEYS[d - 1])}</button>`)}
+            @click=${() => toggleDay(d)}>${t(DAY_KEYS[d - 1])}</button>`)}
         </div>
         <div class="sched-presets">
-          <button type="button" class="chip" @click=${() => host.updateScheduleDraft({ days: [1, 2, 3, 4, 5] })}>${host.t("schedule.weekdays")}</button>
-          <button type="button" class="chip" @click=${() => host.updateScheduleDraft({ days: [6, 7] })}>${host.t("schedule.weekends")}</button>
-          <button type="button" class="chip" @click=${() => host.updateScheduleDraft({ days: [1, 2, 3, 4, 5, 6, 7] })}>${host.t("schedule.every_day")}</button>
+          <button type="button" class="chip" aria-pressed=${c.days.length === 5 && c.days[0] === 1 && c.days[4] === 5 ? "true" : "false"}
+            @click=${() => host.updateScheduleDraft({ days: [1, 2, 3, 4, 5] })}>${t("schedule.weekdays")}</button>
+          <button type="button" class="chip" aria-pressed=${c.days.length === 2 && c.days[0] === 6 && c.days[1] === 7 ? "true" : "false"}
+            @click=${() => host.updateScheduleDraft({ days: [6, 7] })}>${t("schedule.weekends")}</button>
+          <button type="button" class="chip" aria-pressed=${c.days.length === 7 ? "true" : "false"}
+            @click=${() => host.updateScheduleDraft({ days: [1, 2, 3, 4, 5, 6, 7] })}>${t("schedule.every_day")}</button>
         </div>
       </div>
     </div>
 
     <!-- 2. What -->
     <div class="group">
-      <div class="group-title">${host.t("schedule.section_what")}</div>
+      <div class="group-title">${t("schedule.section_what")}</div>
       <div class="sched-block">
-        <div class="segmented" role="radiogroup">
-          <button type="button" class="option" role="radio" aria-checked=${c.target === "all" ? "true" : "false"}
+        <div class="sched-seg" role="radiogroup">
+          <button type="button" class="sched-seg-opt" role="radio" aria-checked=${c.target === "all" ? "true" : "false"}
             @click=${() => host.updateScheduleDraft({ target: "all" })}>
-            <ha-icon icon="mdi:home-outline"></ha-icon><span>${host.t("mode.all")}</span>
+            <ha-icon icon="mdi:home-outline"></ha-icon><span>${t("mode.all")}</span>
           </button>
-          <button type="button" class="option" role="radio" aria-checked=${c.target === "rooms" ? "true" : "false"}
-            @click=${() => host.updateScheduleDraft({ target: "rooms" })}>
-            <ha-icon icon="mdi:floor-plan"></ha-icon><span>${host.t("mode.rooms")}</span>
+          <button type="button" class="sched-seg-opt" role="radio" aria-checked=${c.target === "rooms" ? "true" : "false"}
+            @click=${() => host.updateScheduleDraft({ target: "rooms", floor: activeFloor })}>
+            <ha-icon icon="mdi:floor-plan"></ha-icon><span>${t("mode.rooms")}</span>
           </button>
           ${shortcuts.length
-            ? html`<button type="button" class="option" role="radio" aria-checked=${c.target === "shortcut" ? "true" : "false"}
+            ? html`<button type="button" class="sched-seg-opt" role="radio" aria-checked=${c.target === "shortcut" ? "true" : "false"}
                 @click=${() => host.updateScheduleDraft({ target: "shortcut", shortcut: c.shortcut ?? shortcuts[0].id })}>
-                <ha-icon icon="mdi:play-circle-outline"></ha-icon><span>${host.t("schedule.target_shortcut")}</span>
+                <ha-icon icon="mdi:play-circle-outline"></ha-icon><span>${t("schedule.target_shortcut")}</span>
               </button>`
             : nothing}
         </div>
 
         ${floors.length > 1
           ? html`<div class="sched-subrow">
-              <span class="muted">${host.t("schedule.floor")}</span>
+              <span class="muted">${t("schedule.floor")}</span>
               <div class="sched-presets">
                 ${floors.map((fl) => html`<button type="button" class="chip" aria-pressed=${activeFloor === fl ? "true" : "false"}
                   @click=${() => host.updateScheduleDraft({ floor: fl, rooms: fl === activeFloor ? c.rooms : [] })}>
@@ -560,7 +583,7 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
                 })}
               </div>
               <div class="sched-subrow">
-                <span class="muted">${host.t("action.passes")}</span>
+                <span class="muted">${t("action.passes")}</span>
                 <div class="sched-presets">
                   ${[1, 2, 3].map((p) => html`<button type="button" class="chip" aria-pressed=${c.passes === p ? "true" : "false"}
                     @click=${() => host.updateScheduleDraft({ passes: p })}>×${p}</button>`)}
@@ -581,20 +604,20 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
 
     <!-- 3. How -->
     <div class="group">
-      <div class="group-title">${host.t("schedule.section_how")}</div>
+      <div class="group-title">${t("schedule.section_how")}</div>
       <div class="sched-block">
-        <div class="segmented" role="radiogroup">
-          <button type="button" class="option" role="radio" aria-checked=${c.preset === "current" ? "true" : "false"}
+        <div class="sched-seg" role="radiogroup">
+          <button type="button" class="sched-seg-opt" role="radio" aria-checked=${c.preset === "current" ? "true" : "false"}
             @click=${() => host.updateScheduleDraft({ preset: "current" })}>
-            <span>${host.t("schedule.preset_current")}</span>
+            <span>${t("schedule.preset_current")}</span>
           </button>
-          <button type="button" class="option" role="radio" aria-checked=${c.preset === "cleangenius" ? "true" : "false"}
+          <button type="button" class="sched-seg-opt" role="radio" aria-checked=${c.preset === "cleangenius" ? "true" : "false"}
             @click=${() => host.updateScheduleDraft({ preset: "cleangenius" })}>
             <span>CleanGenius</span>
           </button>
-          <button type="button" class="option" role="radio" aria-checked=${c.preset === "custom" ? "true" : "false"}
+          <button type="button" class="sched-seg-opt" role="radio" aria-checked=${c.preset === "custom" ? "true" : "false"}
             @click=${() => host.updateScheduleDraft({ preset: "custom" })}>
-            <span>${host.t("schedule.preset_custom")}</span>
+            <span>${t("schedule.preset_custom")}</span>
           </button>
         </div>
 
@@ -602,24 +625,24 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
           ? html`<div class="sched-subrow">
                 <div class="sched-presets">
                   <button type="button" class="chip" aria-pressed=${c.cleangenius === "routine_cleaning" ? "true" : "false"}
-                    @click=${() => host.updateScheduleDraft({ cleangenius: "routine_cleaning" })}>${host.t("schedule.cg_routine")}</button>
+                    @click=${() => host.updateScheduleDraft({ cleangenius: "routine_cleaning" })}>${t("schedule.cg_routine")}</button>
                   <button type="button" class="chip" aria-pressed=${c.cleangenius === "deep_cleaning" ? "true" : "false"}
-                    @click=${() => host.updateScheduleDraft({ cleangenius: "deep_cleaning" })}>${host.t("schedule.cg_deep")}</button>
+                    @click=${() => host.updateScheduleDraft({ cleangenius: "deep_cleaning" })}>${t("schedule.cg_deep")}</button>
                 </div>
               </div>
               <div class="sched-subrow">
                 <div class="sched-presets">
                   <button type="button" class="chip" aria-pressed=${c.cleangenius_mode === "vacuum_and_mop" ? "true" : "false"}
-                    @click=${() => host.updateScheduleDraft({ cleangenius_mode: "vacuum_and_mop" })}>${host.t("schedule.cm_both")}</button>
+                    @click=${() => host.updateScheduleDraft({ cleangenius_mode: "vacuum_and_mop" })}>${t("schedule.cm_both")}</button>
                   <button type="button" class="chip" aria-pressed=${c.cleangenius_mode === "mop_after_vacuum" ? "true" : "false"}
-                    @click=${() => host.updateScheduleDraft({ cleangenius_mode: "mop_after_vacuum" })}>${host.t("schedule.cm_after")}</button>
+                    @click=${() => host.updateScheduleDraft({ cleangenius_mode: "mop_after_vacuum" })}>${t("schedule.cm_after")}</button>
                 </div>
               </div>`
           : nothing}
 
         ${c.preset === "custom"
           ? html`<div class="sched-subrow">
-                <span class="muted">${host.t("schedule.cleaning_mode")}</span>
+                <span class="muted">${t("schedule.cleaning_mode")}</span>
                 <div class="sched-presets">
                   ${([
                     ["sweeping", "schedule.cm_sweeping"],
@@ -628,12 +651,12 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
                     ["mopping_after_sweeping", "schedule.cm_after"],
                   ] as Array<[string, StringKey]>).map(([val, key]) => html`<button type="button" class="chip"
                     aria-pressed=${c.cleaning_mode === val ? "true" : "false"}
-                    @click=${() => host.updateScheduleDraft({ cleaning_mode: val })}>${host.t(key)}</button>`)}
+                    @click=${() => host.updateScheduleDraft({ cleaning_mode: val })}>${t(key)}</button>`)}
                 </div>
               </div>
               ${c.cleaning_mode !== "mopping"
                 ? html`<div class="sched-subrow">
-                    <span class="muted">${host.t("schedule.suction")}</span>
+                    <span class="muted">${t("schedule.suction")}</span>
                     <div class="sched-presets">
                       ${([
                         ["quiet", "schedule.suc_quiet"],
@@ -642,17 +665,17 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
                         ["turbo", "schedule.suc_turbo"],
                       ] as Array<[string, StringKey]>).map(([val, key]) => html`<button type="button" class="chip"
                         aria-pressed=${c.suction === val ? "true" : "false"}
-                        @click=${() => host.updateScheduleDraft({ suction: val })}>${host.t(key)}</button>`)}
+                        @click=${() => host.updateScheduleDraft({ suction: val })}>${t(key)}</button>`)}
                     </div>
                   </div>`
                 : nothing}
               ${isMopping
                 ? html`<div class="sched-subrow">
-                    <span class="muted">${host.t("schedule.wetness")}</span>
-                    <div class="slider-control">
+                    <span class="muted">${t("schedule.wetness")}</span>
+                    <div class="slider sched-slider">
                       <input type="range" min="1" max="32" step="1" .value=${String(c.wetness)}
                         @input=${(e: Event) => host.updateScheduleDraft({ wetness: Number((e.target as HTMLInputElement).value) })} />
-                      <span class="slider-value wide">${wetnessLabel(c.wetness, host.t)}</span>
+                      <span class="slider-value wide">${wetnessLabel(c.wetness, t)}</span>
                     </div>
                   </div>`
                 : nothing}`
@@ -662,27 +685,29 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
 
     <!-- 4. Safety & Alarm -->
     <div class="group">
-      <div class="group-title">${host.t("schedule.section_safety")}</div>
-      <div class="list">
-        <div class="row">
-          <ha-icon icon="mdi:home-import-outline"></ha-icon>
-          <span class="row-label">${host.t("schedule.require_dock")}</span>
-          <button type="button" class="switch" role="switch" aria-checked=${c.require_dock ? "true" : "false"}
-            @click=${() => host.updateScheduleDraft({ require_dock: !c.require_dock })}></button>
+      <div class="group-title">${t("schedule.section_safety")}</div>
+      <div class="group-rows">
+        <div class="row sched-row">
+          <ha-icon class="sched-row-icon" icon="mdi:home-import-outline"></ha-icon>
+          <div class="sched-row-text">
+            <span class="sched-row-label">${t("schedule.require_dock")}</span>
+          </div>
+          ${schedToggle(c.require_dock, t("schedule.require_dock"), () => host.updateScheduleDraft({ require_dock: !c.require_dock }))}
         </div>
         ${floors.length > 1
-          ? html`<div class="row">
-              <ha-icon icon="mdi:layers-outline"></ha-icon>
-              <span class="row-label">${host.t("schedule.require_floor", { floor: activeFloor })}</span>
-              <button type="button" class="switch" role="switch" aria-checked=${c.require_floor ? "true" : "false"}
-                @click=${() => host.updateScheduleDraft({ require_floor: !c.require_floor })}></button>
+          ? html`<div class="row sched-row">
+              <ha-icon class="sched-row-icon" icon="mdi:layers-outline"></ha-icon>
+              <div class="sched-row-text">
+                <span class="sched-row-label">${t("schedule.require_floor", { floor: activeFloor })}</span>
+              </div>
+              ${schedToggle(c.require_floor, t("schedule.require_floor", { floor: activeFloor }), () => host.updateScheduleDraft({ require_floor: !c.require_floor }))}
             </div>`
           : nothing}
         ${host.alarmEntity
-          ? html`<div class="row sched-alarm-cond">
-                <ha-icon icon="mdi:shield-home-outline"></ha-icon>
-                <div class="row-text">
-                  <span class="row-label">${host.t("schedule.alarm_condition")}</span>
+          ? html`<div class="row sched-row sched-alarm-cond">
+                <ha-icon class="sched-row-icon" icon="mdi:shield-home-outline"></ha-icon>
+                <div class="sched-row-text">
+                  <span class="sched-row-label">${t("schedule.alarm_condition")}</span>
                   <div class="sched-presets">
                     ${([
                       ["any", "schedule.alarm_any"],
@@ -690,18 +715,17 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
                       ["disarmed", "schedule.alarm_disarmed"],
                     ] as Array<[ScheduleAlarmMode, StringKey]>).map(([val, key]) => html`<button type="button" class="chip"
                       aria-pressed=${c.alarm_mode === val ? "true" : "false"}
-                      @click=${() => host.updateScheduleDraft({ alarm_mode: val })}>${host.t(key)}</button>`)}
+                      @click=${() => host.updateScheduleDraft({ alarm_mode: val })}>${t(key)}</button>`)}
                   </div>
                 </div>
               </div>
-              <div class="row">
-                <ha-icon icon="mdi:motion-sensor-off"></ha-icon>
-                <div class="row-text">
-                  <span class="row-label">${host.t("schedule.bypass_motion")}</span>
-                  <span class="row-sub">${host.t("schedule.bypass_motion_sub")}</span>
+              <div class="row sched-row">
+                <ha-icon class="sched-row-icon" icon="mdi:motion-sensor-off"></ha-icon>
+                <div class="sched-row-text">
+                  <span class="sched-row-label">${t("schedule.bypass_motion")}</span>
+                  <span class="sched-row-sub">${t("schedule.bypass_motion_sub")}</span>
                 </div>
-                <button type="button" class="switch" role="switch" aria-checked=${c.bypass_motion ? "true" : "false"}
-                  @click=${() => host.updateScheduleDraft({ bypass_motion: !c.bypass_motion })}></button>
+                ${schedToggle(c.bypass_motion, t("schedule.bypass_motion"), () => host.updateScheduleDraft({ bypass_motion: !c.bypass_motion }))}
               </div>`
           : nothing}
       </div>
@@ -710,17 +734,17 @@ function scheduleEditor(host: ScheduleHost, draft: { uid?: string; enabled: bool
     <!-- Actions -->
     <div class="sched-footer">
       <button type="button" class="button primary" ?disabled=${!canSave} @click=${() => host.saveScheduleDraft()}>
-        <ha-icon icon="mdi:content-save-outline"></ha-icon><span>${host.t("schedule.save")}</span>
+        <ha-icon icon="mdi:content-save-outline"></ha-icon><span>${t("schedule.save")}</span>
       </button>
       ${host.scheduleScript
         ? html`<button type="button" class="button" ?disabled=${!canSave} @click=${() => host.testSchedule(c)}>
-            <ha-icon icon="mdi:play-outline"></ha-icon><span>${host.t("schedule.test")}</span>
+            <ha-icon icon="mdi:play-outline"></ha-icon><span>${t("schedule.test")}</span>
           </button>`
         : nothing}
       ${draft.uid
         ? html`<button type="button" class="button danger ${confirmingDel ? "confirming" : ""}"
-            @click=${() => host.confirmAction(delKey, () => host.deleteSchedule({ uid: draft.uid!, summary: "", enabled: draft.enabled, config: c }))}>
-            <ha-icon icon="mdi:delete-outline"></ha-icon><span>${host.t(confirmingDel ? "common.confirm" : "schedule.delete")}</span>
+            @click=${() => host.confirmAction(delKey, () => void host.deleteSchedule({ uid: draft.uid!, summary: "", enabled: draft.enabled, config: c }))}>
+            <ha-icon icon="mdi:delete-outline"></ha-icon><span>${t(confirmingDel ? "common.confirm" : "schedule.delete")}</span>
           </button>`
         : nothing}
     </div>
