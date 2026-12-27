@@ -19,7 +19,7 @@ import type { RemoteDir } from "./remote";
 
 export type { RemoteDir };
 
-export type SheetName = "cleaning" | "rooms" | "station" | "maintenance" | "settings" | "history" | "remote";
+export type SheetName = "cleaning" | "rooms" | "station" | "maintenance" | "settings" | "history" | "schedule" | "remote";
 
 export const SHEETS: Array<{ name: SheetName; icon: string }> = [
   { name: "cleaning", icon: "mdi:tune-variant" },

@@ -55,6 +55,18 @@ function schema(hass: HomeAssistant) {
       ],
     },
     {
+      type: "expandable",
+      name: "",
+      flatten: true,
+      title: t(hass, "sheet.schedule"),
+      icon: "mdi:calendar-clock-outline",
+      schema: [
+        { name: "schedule_entity", selector: { entity: { domain: "todo" } } },
+        { name: "alarm_entity", selector: { entity: { domain: "alarm_control_panel" } } },
+        { name: "alarm_motion_bypass_entity", selector: { entity: { domain: "input_boolean" } } },
+      ],
+    },
+    {
       name: "hide",
       selector: { select: { multiple: true, mode: "list", options: SECTIONS.map((s) => ({ value: s, label: t(hass, `editor.section.${s}` as any) })) } },
     },

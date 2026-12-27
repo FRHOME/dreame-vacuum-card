@@ -82,6 +82,14 @@ export interface CardConfig {
   show_furniture?: boolean;
   /** Obstacle markers with their photos (default true). */
   show_obstacles?: boolean;
+  /** Optional local_todo entity storing schedules (auto-discovers todo.dreame_planning). */
+  schedule_entity?: string;
+  /** Optional HA script running a schedule payload (auto-discovers script.dreame_lancer_programmation). */
+  schedule_script?: string;
+  /** Optional alarm_control_panel entity for schedule alarm conditions & motion bypass. */
+  alarm_entity?: string;
+  /** Optional input_boolean toggling automatic alarm motion-sensor bypass during cleaning. */
+  alarm_motion_bypass_entity?: string;
   hide?: Section[];
 }
 

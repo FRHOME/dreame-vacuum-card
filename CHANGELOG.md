@@ -2,6 +2,15 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.14-frhome.1] - 2026-12-27
+
+### Features
+- **Built-in non-admin Scheduler (`Planning`)**: full visual cleaning scheduler backed by Home Assistant Core `local_todo` (auto-discovers `todo.dreame_planning`) so non-admin family/tablet users can create, edit, enable/disable, test, and delete schedules directly from the card with zero custom-component dependencies.
+- **Next-run pill on the map**: compact pill next to the floor selector displays the next upcoming scheduled run (e.g. `Lun 09:30`) and opens the Scheduler sheet in one tap.
+- **4-block guided schedule editor**: configure time + weekdays/presets, target (whole home, rooms per floor with smart icons, or shortcut + passes), cleaning settings (current, CleanGenius, or custom mode/suction/wetness 1-32), and safety/alarm conditions.
+- **Alarmo motion-sensor bypass integration**: per-schedule and global toggle to temporarily bypass interior motion sensors when the alarm is armed while keeping perimeter doors armed, with automatic re-arming once docked.
+- **Dreame native schedules preview**: read-only preview of any schedules configured in the Dreamehome app to prevent surprises or duplicates.
+
 ## [0.1.13-frhome.3] - 2026-12-27
 
 ### Improvements

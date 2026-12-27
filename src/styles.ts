@@ -1927,6 +1927,245 @@ export const cardStyles = css`
     }
   }
 
+  /* ---------------------------------------------------------- scheduler */
+  .sched-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--ha-space-3, 12px);
+    padding: var(--ha-space-3, 12px);
+    margin-bottom: var(--ha-space-3, 12px);
+    border-radius: var(--ha-border-radius-lg, 12px);
+    background: color-mix(in srgb, var(--card-accent) 10%, var(--card-background-color, #fff));
+    border: 1px solid color-mix(in srgb, var(--card-accent) 25%, transparent);
+  }
+  .sched-next {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    --mdc-icon-size: 22px;
+  }
+  .sched-next ha-icon {
+    flex: none;
+    color: var(--card-accent);
+  }
+  .sched-next-label {
+    font-size: var(--ha-font-size-xs, 11px);
+    color: var(--secondary-text-color);
+  }
+  .sched-next-value {
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    line-height: 1.3;
+  }
+  .sched-add {
+    flex: none;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: var(--ha-font-size-s, 13px);
+  }
+  .sched-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+    padding: 28px 16px;
+    border-radius: var(--ha-border-radius-lg, 12px);
+    border: 1px dashed var(--divider-color, rgba(0, 0, 0, 0.16));
+    --mdc-icon-size: 36px;
+    color: var(--secondary-text-color);
+  }
+  .sched-empty-title {
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+    color: var(--primary-text-color);
+  }
+  .sched-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ha-space-2, 8px);
+  }
+  .sched-card {
+    display: flex;
+    align-items: center;
+    gap: var(--ha-space-2, 8px);
+    padding: var(--ha-space-3, 12px);
+    border-radius: var(--ha-border-radius-lg, 12px);
+    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+    background: color-mix(in srgb, var(--primary-text-color) 2%, var(--card-background-color, #fff));
+    transition: opacity 150ms ease;
+  }
+  .sched-card.disabled {
+    opacity: 0.56;
+  }
+  .sched-card-main {
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sched-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .sched-time {
+    font-size: 20px;
+    font-weight: var(--ha-font-weight-bold, 600);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    line-height: 1;
+  }
+  .sched-days-mini {
+    display: inline-flex;
+    gap: 3px;
+  }
+  .sched-days-mini span {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+  }
+  .sched-days-mini span.on {
+    background: var(--card-accent);
+    color: var(--text-primary-color, #fff);
+  }
+  .sched-target {
+    font-size: var(--ha-font-size-s, 13px);
+    line-height: 1.3;
+  }
+  .sched-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sched-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 8px;
+    border-radius: var(--ha-border-radius-pill, 9999px);
+    font-size: 11px;
+    color: var(--secondary-text-color);
+    background: color-mix(in srgb, var(--primary-text-color) 6%, transparent);
+    --mdc-icon-size: 13px;
+  }
+  .sched-card-right {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .sched-ed-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: var(--ha-space-2, 8px);
+  }
+  .sched-ed-title {
+    font-size: var(--ha-font-size-m, 15px);
+    font-weight: var(--ha-font-weight-medium, 500);
+  }
+  .sched-block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--ha-space-3, 12px);
+    border-radius: var(--ha-border-radius-lg, 12px);
+    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.12)));
+  }
+  .sched-time-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .sched-time-label {
+    font-size: var(--ha-font-size-m, 14px);
+    font-weight: var(--ha-font-weight-medium, 500);
+  }
+  .sched-time-input {
+    font: inherit;
+    font-size: 20px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    padding: 6px 12px;
+    border-radius: var(--ha-border-radius-md, 10px);
+    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.2)));
+    background: color-mix(in srgb, var(--primary-text-color) 4%, var(--card-background-color, #fff));
+    color: var(--primary-text-color);
+  }
+  .sched-days-row {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .sched-day-btn {
+    height: 36px;
+    border-radius: var(--ha-border-radius-md, 10px);
+    border: 1px solid var(--ha-card-border-color, var(--divider-color, rgba(0, 0, 0, 0.14)));
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--primary-text-color);
+    background: transparent;
+  }
+  .sched-day-btn[aria-pressed="true"] {
+    background: var(--card-accent);
+    border-color: var(--card-accent);
+    color: var(--text-primary-color, #fff);
+  }
+  .sched-presets,
+  .sched-rooms-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sched-subrow {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .sched-alarm-cond {
+    align-items: flex-start;
+    padding-top: 10px;
+    padding-bottom: 10px;
+  }
+  .sched-alarm-cond .row-text {
+    gap: 6px;
+  }
+  .sched-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ha-space-2, 8px);
+    margin-top: var(--ha-space-3, 12px);
+  }
+  .sched-footer .button {
+    flex: 1 1 120px;
+    height: 42px;
+  }
+  .sched-footer .button.danger {
+    flex: 0 1 auto;
+    color: var(--error-color, #db4437);
+    border-color: color-mix(in srgb, var(--error-color, #db4437) 40%, transparent);
+  }
+  .sched-footer .button.danger.confirming {
+    background: var(--error-color, #db4437);
+    color: #fff;
+    border-color: var(--error-color, #db4437);
+  }
+
   @media (prefers-reduced-motion: reduce) {
     * {
       animation-duration: 1ms !important;

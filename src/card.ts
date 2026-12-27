@@ -43,6 +43,23 @@ import {
   type SheetHost,
   type SheetName,
 } from "./sheets";
+import {
+  buildScheduleSummary,
+  defaultScheduleConfig,
+  discoverAlarmEntity,
+  discoverAlarmMotionBypass,
+  discoverScheduleEntity,
+  discoverScheduleScript,
+  nextScheduledRun,
+  parseScheduleItem,
+  scheduleSheet,
+  sortSchedules,
+  targetDescription,
+  type RawTodoItem,
+  type ScheduleConfig,
+  type ScheduleEntry,
+  type ScheduleHost,
+} from "./schedule";
 import { ALL_MODES, type CardConfig, type HassEntity, type HomeAssistant, type Mode, type Point, type Section, type Zone } from "./types";
 
 declare const __VERSION__: string;
@@ -96,7 +113,7 @@ interface Alert {
   action?: { label: string; run: () => void };
 }
 
-export class DreameCard extends LitElement implements SheetHost {
+export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
   static styles = [cardStyles, menuStyles];
   static properties = { layout: { reflect: true } };
 
@@ -155,6 +172,11 @@ export class DreameCard extends LitElement implements SheetHost {
   private _stripRoom?: string;
   /** Sheet shown at the last render, to react when the user switches to another one. */
   private _shownSheet?: SheetName;
+  schedules: ScheduleEntry[] = [];
+  schedulesLoading = false;
+  scheduleDraft?: { uid?: string; enabled: boolean; config: ScheduleConfig };
+  private _scheduleKey?: string;
+  private _scheduleReq = 0;
 
   // ---------------------------------------------------------------- config and hass
 
@@ -220,6 +242,7 @@ export class DreameCard extends LitElement implements SheetHost {
     this._followFloor();
     this._dropSettledPending();
     this._syncMap();
+    this._syncSchedules();
     if (!old || this._changed(old, hass)) this.requestUpdate();
   }
 
@@ -262,6 +285,7 @@ export class DreameCard extends LitElement implements SheetHost {
     document.addEventListener("visibilitychange", this._onVisibility);
     window.addEventListener("resize", this._measureScreen);
     this._syncMap();
+    this._syncSchedules();
   }
 
   /** The last hass object received. */
@@ -272,6 +296,8 @@ export class DreameCard extends LitElement implements SheetHost {
   /** True when something the card shows differs between two hass objects. */
   private _changed(old: HomeAssistant, hass: HomeAssistant): boolean {
     if (displayChanged(old, hass) || old.themes !== hass.themes) return true;
+    const extra = [this.scheduleEntity, this.alarmMotionBypassEntity, this.alarmEntity, "input_boolean.dreame_alarme_mouvement_suspendu"];
+    if (extra.some((id) => !!id && old.states[id] !== hass.states[id])) return true;
     return this.res.all.some((id) => old.states[id] !== hass.states[id]) || (!!this.res.vacuum && old.states[this.res.vacuum] !== hass.states[this.res.vacuum]);
   }
 
@@ -590,6 +616,191 @@ export class DreameCard extends LitElement implements SheetHost {
       this.setOption(id, name);
     } else if (this.res.vacuum && mapId !== undefined) {
       this._call(DOMAIN, "vacuum_select_map", { entity_id: this.res.vacuum, map_id: mapId });
+    }
+  }
+
+  // ---------------------------------------------------------------- scheduler
+
+  get scheduleEntity(): string | undefined {
+    return this._hass ? discoverScheduleEntity(this._hass, this._config?.schedule_entity) : undefined;
+  }
+
+  get scheduleScript(): string | undefined {
+    return this._hass ? discoverScheduleScript(this._hass, this._config?.schedule_script) : undefined;
+  }
+
+  get alarmEntity(): string | undefined {
+    return this._hass ? discoverAlarmEntity(this._hass, this._config?.alarm_entity) : undefined;
+  }
+
+  get alarmMotionBypassEntity(): string | undefined {
+    return this._hass ? discoverAlarmMotionBypass(this._hass, this._config?.alarm_motion_bypass_entity) : undefined;
+  }
+
+  private _syncSchedules(force = false) {
+    const hass = this._hass;
+    const entity = this.scheduleEntity;
+    if (!hass || !entity || !this.isConnected) return;
+    const st = hass.states[entity];
+    const key = `${entity}#${st?.state ?? ""}#${st?.last_updated ?? ""}`;
+    if (!force && key === this._scheduleKey) return;
+    this._scheduleKey = key;
+    void this._loadSchedules(entity);
+  }
+
+  private async _loadSchedules(entity: string) {
+    const hass = this._hass;
+    if (!hass) return;
+    const req = ++this._scheduleReq;
+    this.schedulesLoading = true;
+    this.requestUpdate();
+    try {
+      const res = await hass.callWS<{ items?: RawTodoItem[] }>({ type: "todo/item/list", entity_id: entity });
+      if (req !== this._scheduleReq) return;
+      const floor = String(this.vacuum?.attributes.selected_map ?? "");
+      const parsed = (res?.items ?? [])
+        .map((it) => parseScheduleItem(it, floor))
+        .filter((e): e is ScheduleEntry => !!e);
+      this.schedules = sortSchedules(parsed);
+    } catch {
+      // Keep last known schedules on transient WS error
+    } finally {
+      if (req === this._scheduleReq) {
+        this.schedulesLoading = false;
+        this.requestUpdate();
+      }
+    }
+  }
+
+  startNewSchedule() {
+    const floor = String(this.vacuum?.attributes.selected_map ?? "");
+    this.scheduleDraft = { enabled: true, config: defaultScheduleConfig(floor) };
+    this.confirming = undefined;
+    this.requestUpdate();
+  }
+
+  editSchedule(entry: ScheduleEntry) {
+    this.scheduleDraft = {
+      uid: entry.uid,
+      enabled: entry.enabled,
+      config: { ...entry.config, days: [...entry.config.days], rooms: [...entry.config.rooms] },
+    };
+    this.confirming = undefined;
+    this.requestUpdate();
+  }
+
+  cancelScheduleEdit() {
+    this.scheduleDraft = undefined;
+    this.confirming = undefined;
+    this.requestUpdate();
+  }
+
+  updateScheduleDraft(patch: Partial<ScheduleConfig>) {
+    if (!this.scheduleDraft) return;
+    this.scheduleDraft = {
+      ...this.scheduleDraft,
+      config: { ...this.scheduleDraft.config, ...patch },
+    };
+    this.requestUpdate();
+  }
+
+  async saveScheduleDraft() {
+    const entity = this.scheduleEntity;
+    const draft = this.scheduleDraft;
+    const hass = this._hass;
+    if (!entity || !draft || !hass) return;
+    const cfg = draft.config;
+    const summary = buildScheduleSummary(cfg, targetDescription(cfg, this.vacuum, (k, v) => this.t(k, v)), (k, v) => this.t(k, v));
+    const description = JSON.stringify(cfg);
+    try {
+      if (draft.uid) {
+        await hass.callService("todo", "update_item", {
+          entity_id: entity,
+          item: draft.uid,
+          rename: summary,
+          status: draft.enabled ? "needs_action" : "completed",
+          description,
+        });
+      } else {
+        await hass.callService("todo", "add_item", {
+          entity_id: entity,
+          item: summary,
+          description,
+        });
+      }
+      this.scheduleDraft = undefined;
+      this.confirming = undefined;
+      await this._loadSchedules(entity);
+    } catch (err: any) {
+      this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: this.t("error.service", { msg: err?.message ?? String(err) }) }, bubbles: true, composed: true }));
+    }
+  }
+
+  async toggleSchedule(entry: ScheduleEntry) {
+    const entity = this.scheduleEntity;
+    const hass = this._hass;
+    if (!entity || !hass) return;
+    const nextEnabled = !entry.enabled;
+    // Optimistic update
+    this.schedules = sortSchedules(this.schedules.map((s) => (s.uid === entry.uid ? { ...s, enabled: nextEnabled } : s)));
+    this.requestUpdate();
+    try {
+      await hass.callService("todo", "update_item", {
+        entity_id: entity,
+        item: entry.uid,
+        status: nextEnabled ? "needs_action" : "completed",
+      });
+      await this._loadSchedules(entity);
+    } catch (err: any) {
+      await this._loadSchedules(entity);
+      this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: this.t("error.service", { msg: err?.message ?? String(err) }) }, bubbles: true, composed: true }));
+    }
+  }
+
+  async deleteSchedule(entry: ScheduleEntry) {
+    const entity = this.scheduleEntity;
+    const hass = this._hass;
+    if (!entity || !hass) return;
+    try {
+      await hass.callService("todo", "remove_item", { entity_id: entity, item: entry.uid });
+      this.scheduleDraft = undefined;
+      this.confirming = undefined;
+      await this._loadSchedules(entity);
+    } catch (err: any) {
+      this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: this.t("error.service", { msg: err?.message ?? String(err) }) }, bubbles: true, composed: true }));
+    }
+  }
+
+  /** Toggles any boolean entity (switch or input_boolean) using its own domain. */
+  toggleSwitch(id: string) {
+    const cur = this.value(id) === "on";
+    const next = !cur;
+    const domain = id.split(".")[0] || "switch";
+    this._optimistic(id, next ? "on" : "off");
+    this._call(domain, next ? "turn_on" : "turn_off", { entity_id: id });
+  }
+
+  /** Two-tap confirmation guard for destructive actions (e.g. deleting a schedule). */
+  confirmAction(key: string, run: () => void) {
+    if (this.confirming === key) {
+      this.confirming = undefined;
+      run();
+    } else {
+      this.confirming = key;
+    }
+    this.requestUpdate();
+  }
+
+  async testSchedule(cfg: ScheduleConfig) {
+    const scriptId = this.scheduleScript;
+    const hass = this._hass;
+    if (!scriptId || !hass) return;
+    const scriptName = scriptId.replace(/^script\./, "");
+    try {
+      await hass.callService("script", scriptName, { schedule: cfg, force_test: true });
+      this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: this.t("schedule.test_sent") }, bubbles: true, composed: true }));
+    } catch (err: any) {
+      this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message: this.t("error.service", { msg: err?.message ?? String(err) }) }, bubbles: true, composed: true }));
     }
   }
 
@@ -1264,17 +1475,33 @@ export class DreameCard extends LitElement implements SheetHost {
     </button>`;
   }
 
-  /** Floor, passes (rooms, zone, spot) and clear selection; `cls` picks the on-map corner or the plain row. */
+  /** Compact schedule pill on the map showing the next scheduled cleaning (1-tap to open Scheduler). */
+  private _scheduleChip() {
+    if (!this.scheduleEntity) return nothing;
+    const next = nextScheduledRun(this.schedules);
+    const dayKeys: StringKey[] = ["schedule.day_1", "schedule.day_2", "schedule.day_3", "schedule.day_4", "schedule.day_5", "schedule.day_6", "schedule.day_7"];
+    const text = next
+      ? `${next.isToday ? this.t("schedule.today_short") : next.isTomorrow ? this.t("schedule.tomorrow_short") : this.t(dayKeys[next.day - 1])} ${next.time}`
+      : this.t("sheet.schedule");
+    return html`<button class="chip ${next ? "active" : ""}" aria-label=${this.t("sheet.schedule")} title=${this.t("sheet.schedule")}
+      @click=${() => this._openSheet("schedule")}>
+      <ha-icon icon=${next ? "mdi:calendar-clock" : "mdi:calendar-clock-outline"}></ha-icon><span>${text}</span>
+    </button>`;
+  }
+
+  /** Floor, schedule, passes (rooms, zone, spot) and clear selection; `cls` picks the on-map corner or the plain row. */
   private _targetTools(cls: string) {
     const mode = this.mode;
     const targeted = mode === "rooms" || mode === "zone" || mode === "spot";
     const hasSelection = this._selected.length || this._zones.length || this._point;
     const floor = this._floorChip();
-    if (!targeted && !hasSelection && floor === nothing) return nothing;
+    const sched = this._scheduleChip();
+    if (!targeted && !hasSelection && floor === nothing && sched === nothing) return nothing;
     const passes = `${this.t("action.passes")} ×${this._repeats}`;
     const stainAvailable = targeted && this._canStainClean();
     return html`<div class=${cls}>
       ${floor}
+      ${sched}
       ${targeted
         ? html`<button class="chip" aria-label=${passes} title=${passes} @click=${() => { this._repeats = (this._repeats % 3) + 1; this.requestUpdate(); }}>
             <ha-icon icon="mdi:repeat"></ha-icon><span>×${this._repeats}</span>
@@ -1403,6 +1630,10 @@ export class DreameCard extends LitElement implements SheetHost {
     if (name !== "remote") this._remoteHalt(true);
     this._sheet = name;
     this.confirming = undefined;
+    if (name === "schedule") {
+      this.scheduleDraft = undefined;
+      this._syncSchedules(true);
+    }
     this.requestUpdate();
   }
 
@@ -1411,6 +1642,7 @@ export class DreameCard extends LitElement implements SheetHost {
     this._options.close();
     this._remoteHalt(true);
     this._sheet = undefined;
+    this.scheduleDraft = undefined;
     this.confirming = undefined;
     this.requestUpdate();
   }
@@ -1463,10 +1695,14 @@ export class DreameCard extends LitElement implements SheetHost {
         case "maintenance": return maintenanceSheet(this);
         case "settings": return settingsSheet(this);
         case "history": return historySheet(this);
+        case "schedule": return scheduleSheet(this);
         case "remote": return remoteSheet(this);
         default: return nothing;
       }
     })();
+    const tabs = this.scheduleEntity
+      ? [...SHEETS.slice(0, 2), { name: "schedule" as SheetName, icon: "mdi:calendar-clock-outline" }, ...SHEETS.slice(2)]
+      : SHEETS;
     return html`<dialog
       class=${name && name !== "remote" ? "tabbed" : ""}
       aria-labelledby="sheet-title"
@@ -1481,7 +1717,7 @@ export class DreameCard extends LitElement implements SheetHost {
             ${name === "remote"
               ? nothing
               : html`<div class="dialog-tabs" role="tablist">
-                  ${SHEETS.map((s) => html`<button class="chip" role="tab" aria-selected=${s.name === name ? "true" : "false"} aria-pressed=${s.name === name ? "true" : "false"} @click=${() => this._openSheet(s.name)}>
+                  ${tabs.map((s) => html`<button class="chip" role="tab" aria-selected=${s.name === name ? "true" : "false"} aria-pressed=${s.name === name ? "true" : "false"} @click=${() => this._openSheet(s.name)}>
                     <ha-icon icon=${s.icon}></ha-icon><span>${this.t(`sheet.${s.name}` as StringKey)}</span>
                   </button>`)}
                 </div>`}
