@@ -502,7 +502,7 @@ export class DreameCardMap extends LitElement {
       user-select: none;
       -webkit-user-select: none;
       touch-action: pan-y;
-      border-radius: 20px;
+      border-radius: 0;
       --map-accent: var(--card-accent, var(--primary-color, #0A84FF));
       font-family: var(--primary-font-family, -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif);
     }
@@ -851,20 +851,20 @@ export class DreameCardMap extends LitElement {
     }
     .controls {
       position: absolute;
-      top: 10px;
-      right: 10px;
+      top: 8px;
+      right: 8px;
       display: flex;
       flex-direction: column;
-      border-radius: 14px;
+      border-radius: 12px;
       overflow: hidden;
-      background: color-mix(in srgb, var(--card-background-color, #1C1C1E) 74%, transparent);
-      backdrop-filter: blur(18px) saturate(1.7);
-      -webkit-backdrop-filter: blur(18px) saturate(1.7);
-      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15), 0 4px 16px rgba(0, 0, 0, 0.24);
+      background: color-mix(in srgb, var(--card-background-color, #1C1C1E) 76%, transparent);
+      backdrop-filter: blur(16px) saturate(1.6);
+      -webkit-backdrop-filter: blur(16px) saturate(1.6);
+      box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 3px 12px rgba(0, 0, 0, 0.22);
     }
     .controls button {
-      width: 36px;
-      height: 36px;
+      width: 32px;
+      height: 32px;
       border: none;
       background: transparent;
       color: var(--primary-text-color);
@@ -873,7 +873,7 @@ export class DreameCardMap extends LitElement {
       justify-content: center;
       cursor: pointer;
       padding: 0;
-      --mdc-icon-size: 19px;
+      --mdc-icon-size: 17px;
       -webkit-tap-highlight-color: transparent;
       transition: background 140ms ease;
     }

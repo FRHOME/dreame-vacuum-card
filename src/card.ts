@@ -93,9 +93,8 @@ const TANK_KEYS = ["sensor.clean_water_tank_status", "sensor.dirty_water_tank_st
 const PENDING_MS = 5000;
 /** One empty list for hidden layers, so the map sees the same value every render. */
 const NONE: never[] = [];
-/** Height of the top and bottom overlay bands kept free on the map, in px. */
-const MAP_TOP_BAND = 48;
-const MAP_BOTTOM_BAND = 48;
+/** Padding kept around the floor plan inside the unobstructed map canvas, in px. */
+const MAP_INSET = 8;
 const DEBOUNCE_MS = 700;
 
 /** Battery icon for a level (0-100) and charging state, from the MDI set Home Assistant ships. */
@@ -501,6 +500,21 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
   /** vacuum.return_to_base */
   dock() {
     this._call("vacuum", "return_to_base", { entity_id: this.res.vacuum });
+  }
+
+  /** vacuum.locate */
+  locate() {
+    this._call("vacuum", "locate", { entity_id: this.res.vacuum });
+  }
+
+  /** True when the remote control move service is available. */
+  get canRemote(): boolean {
+    return !!this._hass?.services?.[DOMAIN]?.vacuum_remote_control_move_step;
+  }
+
+  /** Opens the remote control sheet. */
+  openRemote() {
+    this._openSheet("remote");
   }
 
   /** Ends the repeat; `send` adds a stop command when the robot was moving. */
@@ -1225,9 +1239,9 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
           ${this._hidden("status") ? nothing : this._status()}
           ${this._hidden("map") ? nothing : this._map()}
           ${this._hidden("modes") ? nothing : this._modesBar()}
+          ${this._hidden("actions") ? nothing : this._actions()}
           ${this._hidden("shortcuts") ? nothing : this._shortcutsBar()}
           ${this._hidden("quick") ? nothing : this._quick()}
-          ${this._hidden("actions") ? nothing : this._actions()}
           ${this._hidden("menu") ? nothing : this._menu()}
         </div>
       </div>
@@ -1237,22 +1251,34 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </ha-card>`;
   }
 
-  /** Tile-style header: icon tinted by state, name, status line and battery. */
+  /** Concise active mode label while running (e.g. "CleanGenius · Routine · Aspirer & laver"). */
+  private _runningModeLine(v: HassEntity): string | undefined {
+    const a = v.attributes;
+    if (a.cleangenius_cleaning || (typeof a.cleangenius === "string" && a.cleangenius && a.cleangenius.toLowerCase() !== "off")) {
+      const cgLevel = this._attrModeLabel(a.cleangenius);
+      const cgMode = this._attrModeLabel(a.cleangenius_mode || a.cleaning_mode);
+      return ["CleanGenius", cgLevel, cgMode].filter(Boolean).join(" · ");
+    }
+    if (a.cleaning_mode) return this._attrModeLabel(a.cleaning_mode) || undefined;
+    return undefined;
+  }
+
+  /** Tile-style header: icon tinted by state, name, crisp status/mode line and battery. */
   private _header() {
     const v = this.vacuum!;
     const err = this.st(this.eid("sensor.error"));
     const hasError = v.state === "error" || (hasValue(err) && !NO_ERROR.has(err.state));
     const vs = String(v.attributes.vacuum_state ?? "");
-    const active = RUNNING.has(v.state) || !!v.attributes.washing || !!v.attributes.drying || vs === "washing" || vs === "washing_paused" || vs === "drying";
+    const running = RUNNING.has(v.state);
+    const active = running || !!v.attributes.washing || !!v.attributes.drying || vs === "washing" || vs === "washing_paused" || vs === "drying";
     const tile = hasError ? "var(--error-color, #db4437)" : active ? "var(--card-accent)" : "var(--state-inactive-color, #9e9e9e)";
     // sensor.state says what the robot is doing ("Charging completed", "Drying", "Sweeping and mopping"); sensor.status is coarser
     const detail = this.st(this.eid("sensor.state"));
     const status = this.st(this.eid("sensor.status"));
-    const parts = [hasValue(detail) ? this.fmt(detail) : hasValue(status) ? this.fmt(status) : this.fmt(v)];
-    const progress = this.st(this.eid("sensor.cleaning_progress"));
-    if (RUNNING.has(v.state) && hasValue(progress) && Number(progress.state) > 0) parts.push(this.fmt(progress));
-    const room = this.st(this.eid("sensor.current_room"));
-    if (v.state === "cleaning" && hasValue(room)) parts.push(room.state);
+    const baseState = hasValue(detail) ? this.fmt(detail) : hasValue(status) ? this.fmt(status) : this.fmt(v);
+    const modeLine = running ? this._runningModeLine(v) : undefined;
+    const isCG = running && !!(v.attributes.cleangenius_cleaning || (typeof v.attributes.cleangenius === "string" && v.attributes.cleangenius.toLowerCase() !== "off"));
+    const subtitle = modeLine || baseState;
     const name = this._config!.name || this.res.deviceName || String(v.attributes.friendly_name ?? "");
     const battery = this.st(this.eid("sensor.battery_level"));
     const level = hasValue(battery) ? Number(battery.state) : Number(v.attributes.battery_level ?? v.attributes.battery);
@@ -1265,7 +1291,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
         <div class="tile-icon"><ha-icon icon=${icon}></ha-icon>${hasError ? html`<span class="badge"><ha-icon icon="mdi:exclamation-thick"></ha-icon></span>` : nothing}</div>
         <div class="tile-info">
           <span class="primary">${name}</span>
-          <span class="secondary">${parts.filter(Boolean).join(" · ")}</span>
+          <span class="secondary ${isCG ? "cg" : ""}">${isCG ? html`<ha-icon class="cg-ico" icon="mdi:auto-fix"></ha-icon>` : nothing}<span class="secondary-text">${subtitle}</span></span>
         </div>
       </div>
       ${Number.isFinite(level)
@@ -1358,7 +1384,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     return String(raw);
   }
 
-  /** Chips: job progress while running (including active CleanGenius/mode badge), station activity, last run when idle. */
+  /** Unified single-line live progress bar while running, plus station activity or last run when idle. */
   private _status() {
     const v = this.vacuum!;
     if (!hasValue(v)) return nothing;
@@ -1371,25 +1397,40 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       </button>`);
     };
     const running = RUNNING.has(v.state);
+    let liveBar: TemplateResult | typeof nothing = nothing;
     if (running) {
-      const a = v.attributes;
-      if (a.cleangenius_cleaning || (typeof a.cleangenius === "string" && a.cleangenius && a.cleangenius.toLowerCase() !== "off")) {
-        const cgLevel = this._attrModeLabel(a.cleangenius);
-        const cgMode = this._attrModeLabel(a.cleangenius_mode || a.cleaning_mode);
-        chips.push(html`<button class="chip active" @click=${() => this._openSheet("cleaning")}>
-          <ha-icon icon="mdi:auto-fix"></ha-icon><span>CleanGenius${cgLevel ? ` · ${cgLevel}` : ""}${cgMode ? ` · ${cgMode}` : ""}</span>
-        </button>`);
-      } else if (a.cleaning_mode) {
-        const cm = this._attrModeLabel(a.cleaning_mode);
-        chips.push(html`<button class="chip active" @click=${() => this._openSheet("cleaning")}>
-          <ha-icon icon="mdi:tune-variant"></ha-icon><span>${cm}</span>
-        </button>`);
-      }
       const progress = this.st(this.eid("sensor.cleaning_progress"));
-      if (hasValue(progress) && Number(progress.state) > 0) chip("sensor.cleaning_progress", "mdi:progress-check");
-      chip("sensor.cleaned_area", "mdi:texture-box");
-      chip("sensor.cleaning_time", "mdi:timer-outline");
-      if (v.state === "cleaning") chip("sensor.current_room", "mdi:map-marker-outline");
+      const area = this.st(this.eid("sensor.cleaned_area"));
+      const time = this.st(this.eid("sensor.cleaning_time"));
+      const room = v.state === "cleaning" ? this.st(this.eid("sensor.current_room")) : undefined;
+      const pct = hasValue(progress) ? Math.max(0, Math.min(100, Number(progress.state))) : NaN;
+      const metrics: TemplateResult[] = [];
+      if (Number.isFinite(pct) && pct > 0) {
+        metrics.push(html`<button class="live-stat accent" @click=${() => this.moreInfo(progress!.entity_id)}>${Math.round(pct)}%</button>`);
+      }
+      if (hasValue(area)) {
+        metrics.push(html`<button class="live-stat" @click=${() => this.moreInfo(area!.entity_id)}>${this.fmt(area!)}</button>`);
+      }
+      if (hasValue(time)) {
+        metrics.push(html`<button class="live-stat" @click=${() => this.moreInfo(time!.entity_id)}>${this.fmt(time!)}</button>`);
+      }
+      if (metrics.length || hasValue(room)) {
+        liveBar = html`<div class="live-bar">
+          <div class="live-metrics">
+            ${metrics.map((m, i) => html`${i > 0 ? html`<span class="live-sep" aria-hidden="true">·</span>` : nothing}${m}`)}
+          </div>
+          ${hasValue(room)
+            ? html`<button class="live-room" @click=${() => this.moreInfo(room!.entity_id)}>
+                <span class="live-room-dot"></span><span>${room!.state}</span>
+              </button>`
+            : nothing}
+          ${Number.isFinite(pct) && pct > 0
+            ? html`<div class="live-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow=${Math.round(pct)}>
+                <div class="live-progress-fill" style="width:${pct}%"></div>
+              </div>`
+            : nothing}
+        </div>`;
+      }
     }
     let drainageShown = false;
     for (const [key, icon] of [
@@ -1418,14 +1459,17 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
         chip("sensor.cleaned_area", "mdi:history", [this.fmt(area), hasValue(time) ? this.fmt(time) : ""].filter(Boolean).join(" · "), this.t("status.last_run"));
       }
     }
-    return chips.length ? html`<div class="chips status">${chips}</div>` : nothing;
+    if (liveBar === nothing && !chips.length) return nothing;
+    return html`<div class="status">
+      ${liveBar}
+      ${chips.length ? html`<div class="chips">${chips}</div>` : nothing}
+    </div>`;
   }
 
   /**
-   * The map, or a placeholder. Everything that depends on the mode lives on top
-   * of the map (room strip at the bottom, passes and clear at the top left), so
-   * the card keeps its height when the mode changes. Without a map, the same
-   * controls sit below it.
+   * The map card: top bar (floor, schedule, skip), unobstructed map canvas,
+   * and bottom footer (room strip / order / hint + contextual selection tools).
+   * Nothing floats over the floor plan except the discreet zoom control.
    */
   private _map() {
     const model = this._model();
@@ -1435,55 +1479,63 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       const rot = (((model.rotation ?? 0) + (cfg.rotate ?? 0)) % 360 + 360) % 360;
       const wb = worldBox(model.bounds, rot);
       const aspect = Math.min(1.8, Math.max(0.8, (wb.maxX - wb.minX) / Math.max(1, wb.maxY - wb.minY)));
-      // Map height from its shape plus the band reserved for the bottom strip (100cqw = card width)
-      const size = cfg.map_height ? `height:${Number(cfg.map_height)}px` : `height:calc(100cqw / ${aspect.toFixed(3)} + ${MAP_TOP_BAND + MAP_BOTTOM_BAND}px)`;
+      const canvasStyle = cfg.map_height ? `height:${Number(cfg.map_height)}px` : `--map-aspect:${aspect.toFixed(3)}`;
       let hint = "";
       if (mode === "zone") {
         hint = this._zones.length >= MAX_ZONES ? this.t("map.max_zones", { n: MAX_ZONES }) : this.t(this._zones.length ? "hint.zone_edit" : "hint.zone");
       } else if (mode === "spot" && !this._point) hint = this.t("hint.spot");
       else if (mode === "goto" && !this._point) hint = this.t("hint.goto");
       const strip = mode === "rooms" ? this._roomChips("map-rooms") : mode === "all" ? this._orderStrip() : nothing;
+      const selTools = this._selectionTools("map-sel-tools");
+      const head = this._mapHead();
+      const hasFoot = strip !== nothing || !!hint || selTools !== nothing;
       const extras = this._mapExtras();
       const v = this.vacuum;
       const curSeg = v && v.state === "cleaning" ? Number(v.attributes.current_segment) : NaN;
       return html`<div class="map-wrap">
-          <frhome-dreame-card-map
-            style=${size}
-            .model=${model}
-            .mode=${mode}
-            .rooms=${this.rooms}
-            .selected=${this._selected}
-            .zones=${this._zones}
-            .point=${this._point}
-            .extraRotation=${cfg.rotate ?? 0}
-            .insetTop=${MAP_TOP_BAND}
-            .insetBottom=${MAP_BOTTOM_BAND}
-            .simplifyMap=${cfg.simplify_map !== false}
-            .currentRoom=${Number.isFinite(curSeg) ? curSeg : undefined}
-            .activeRooms=${this._activeSegments()}
-            .completedRooms=${this._completedSegments()}
-            .showPath=${cfg.show_path !== false}
-            .showRestrictions=${cfg.show_restrictions !== false}
-            .showLabels=${cfg.show_room_labels !== false}
-            .furniture=${cfg.show_furniture === false ? NONE : extras.furniture}
-            .carpets=${cfg.show_furniture === false ? NONE : extras.carpets}
-            .obstacles=${cfg.show_obstacles === false ? NONE : extras.obstacles}
-            .features=${cfg.show_restrictions === false ? EMPTY_FEATURES : extras.features}
-            @obstacle-tap=${(e: CustomEvent) => this._obstaclePop.open(e.detail.id, e.detail.anchor, e.detail.keyboard)}
-            .labels=${{
-              zoomIn: this.t("map.zoom_in"),
-              zoomOut: this.t("map.zoom_out"),
-              fit: this.t("map.fit"),
-              deleteZone: this.t("map.delete_zone"),
-              editZone: this.t("map.edit_zone"),
-            }}
-            @room-tap=${(e: CustomEvent) => this._onMapTap(() => this._toggleRoom(e.detail.id))}
-            @zones-change=${(e: CustomEvent) => { this._zones = e.detail.zones; this.requestUpdate(); }}
-            @point-change=${(e: CustomEvent) => this._onMapTap(() => (this._point = e.detail.point))}
-            @tap-undo=${() => this._undoMapTap()}
-          ></frhome-dreame-card-map>
-          ${this._targetTools("map-tools")}
-          ${strip !== nothing ? strip : hint ? html`<div class="map-hint">${hint}</div>` : nothing}
+          ${head}
+          <div class="map-canvas" style=${canvasStyle}>
+            <frhome-dreame-card-map
+              .model=${model}
+              .mode=${mode}
+              .rooms=${this.rooms}
+              .selected=${this._selected}
+              .zones=${this._zones}
+              .point=${this._point}
+              .extraRotation=${cfg.rotate ?? 0}
+              .insetTop=${MAP_INSET}
+              .insetBottom=${MAP_INSET}
+              .simplifyMap=${cfg.simplify_map !== false}
+              .currentRoom=${Number.isFinite(curSeg) ? curSeg : undefined}
+              .activeRooms=${this._activeSegments()}
+              .completedRooms=${this._completedSegments()}
+              .showPath=${cfg.show_path !== false}
+              .showRestrictions=${cfg.show_restrictions !== false}
+              .showLabels=${cfg.show_room_labels !== false}
+              .furniture=${cfg.show_furniture === false ? NONE : extras.furniture}
+              .carpets=${cfg.show_furniture === false ? NONE : extras.carpets}
+              .obstacles=${cfg.show_obstacles === false ? NONE : extras.obstacles}
+              .features=${cfg.show_restrictions === false ? EMPTY_FEATURES : extras.features}
+              @obstacle-tap=${(e: CustomEvent) => this._obstaclePop.open(e.detail.id, e.detail.anchor, e.detail.keyboard)}
+              .labels=${{
+                zoomIn: this.t("map.zoom_in"),
+                zoomOut: this.t("map.zoom_out"),
+                fit: this.t("map.fit"),
+                deleteZone: this.t("map.delete_zone"),
+                editZone: this.t("map.edit_zone"),
+              }}
+              @room-tap=${(e: CustomEvent) => this._onMapTap(() => this._toggleRoom(e.detail.id))}
+              @zones-change=${(e: CustomEvent) => { this._zones = e.detail.zones; this.requestUpdate(); }}
+              @point-change=${(e: CustomEvent) => this._onMapTap(() => (this._point = e.detail.point))}
+              @tap-undo=${() => this._undoMapTap()}
+            ></frhome-dreame-card-map>
+          </div>
+          ${hasFoot
+            ? html`<div class="map-foot">
+                ${strip !== nothing ? strip : hint ? html`<div class="map-hint">${hint}</div>` : nothing}
+                ${selTools}
+              </div>`
+            : nothing}
         </div>
         ${model.kind === "image" ? html`<div class="map-note">${this.t("map.static_hint")}</div>` : nothing}`;
     }
@@ -1703,32 +1755,43 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </button>`;
   }
 
-  /** Floor, schedule, skip current room (when running), passes and clear selection. */
-  private _targetTools(cls: string) {
+  /** Top bar of the map card (outside the floor plan): floor selector, schedule and live skip-room button. */
+  private _mapHead() {
     const v = this.vacuum;
     const running = !!v && RUNNING.has(v.state);
-    const mode = this.mode;
-    const targeted = mode === "rooms" || mode === "zone" || mode === "spot";
     const hasSelection = !!(this._selected.length || this._zones.length || this._point);
-    const showPrelaunch = targeted && (!running || hasSelection);
     const floor = this._floorChip();
     const sched = this._scheduleChip();
     const curSeg = running && v!.state === "cleaning" ? Number(v!.attributes.current_segment) : NaN;
-    const canSkip = Number.isFinite(curSeg) && this._remainingSegments().some((id) => id !== curSeg);
+    const canSkip = !hasSelection && Number.isFinite(curSeg) && this._remainingSegments().some((id) => id !== curSeg);
     const curRoomName = canSkip ? this.rooms.find((r) => r.id === curSeg)?.name : undefined;
-    if (!showPrelaunch && !hasSelection && !canSkip && floor === nothing && sched === nothing) return nothing;
+    if (floor === nothing && sched === nothing && !curRoomName) return nothing;
+    return html`<div class="map-head">
+      <div class="map-head-start">${floor}</div>
+      <div class="map-head-end">
+        ${curRoomName
+          ? html`<button class="chip" aria-label=${this.t("action.skip_room", { name: curRoomName })} title=${this.t("action.skip_room", { name: curRoomName })}
+              @click=${() => this._skipCurrentRoom()}>
+              <ha-icon icon="mdi:skip-next"></ha-icon>
+              <span class="lbl-full">${this.t("action.skip_room", { name: curRoomName })}</span>
+              <span class="lbl-short">${this.t("action.skip_short")}</span>
+            </button>`
+          : nothing}
+        ${sched}
+      </div>
+    </div>`;
+  }
+
+  /** Contextual selection tools (passes, stain cleaning, clear) shown only when the user picks rooms, a zone or a point. */
+  private _selectionTools(cls: string) {
+    const hasSelection = !!(this._selected.length || this._zones.length || this._point);
+    if (!hasSelection) return nothing;
+    const mode = this.mode;
+    const targeted = mode === "rooms" || mode === "zone" || mode === "spot";
     const passes = `${this.t("action.passes")} ×${this._repeats}`;
-    const stainAvailable = showPrelaunch && this._canStainClean();
+    const stainAvailable = targeted && this._canStainClean();
     return html`<div class=${cls}>
-      ${floor}
-      ${sched}
-      ${canSkip && curRoomName && !hasSelection
-        ? html`<button class="chip" aria-label=${this.t("action.skip_room", { name: curRoomName })} title=${this.t("action.skip_room", { name: curRoomName })}
-            @click=${() => this._skipCurrentRoom()}>
-            <ha-icon icon="mdi:skip-next"></ha-icon><span>${this.t("action.skip_room", { name: curRoomName })}</span>
-          </button>`
-        : nothing}
-      ${showPrelaunch
+      ${targeted
         ? html`<button class="chip" aria-label=${passes} title=${passes} @click=${() => { this._repeats = (this._repeats % 3) + 1; this.requestUpdate(); }}>
             <ha-icon icon="mdi:repeat"></ha-icon><span>×${this._repeats}</span>
           </button>`
@@ -1736,14 +1799,16 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       ${stainAvailable
         ? html`<button class="chip" aria-pressed=${this._stainCleaning ? "true" : "false"} aria-label=${this.t("action.stain_cleaning")} title=${this.t("action.stain_cleaning")}
             @click=${() => { this._stainCleaning = !this._stainCleaning; this.requestUpdate(); }}>
-            <ha-icon icon="mdi:water-check-outline"></ha-icon><span>${this.t("action.stain_cleaning")}</span>
+            <ha-icon icon="mdi:water-check-outline"></ha-icon>
+            <span class="lbl-full">${this.t("action.stain_cleaning")}</span>
+            <span class="lbl-short">${this.t("action.stain_short")}</span>
           </button>`
         : nothing}
-      ${hasSelection
-        ? html`<button class="chip" aria-label=${this.t("action.clear")} title=${this.t("action.clear")} @click=${() => this._clearSelection()}>
-            <ha-icon icon="mdi:close-circle-outline"></ha-icon><span>${this.t("action.clear")}</span>
-          </button>`
-        : nothing}
+      <button class="chip clear-chip" aria-label=${this.t("action.clear")} title=${this.t("action.clear")} @click=${() => this._clearSelection()}>
+        <ha-icon icon="mdi:close-circle-outline"></ha-icon>
+        <span class="lbl-full">${this.t("action.clear")}</span>
+        <span class="lbl-short">${this.t("action.clear_short")}</span>
+      </button>
     </div>`;
   }
 
@@ -1759,20 +1824,23 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </div>`;
   }
 
-  /** Segmented control of the cleaning modes; without a map, passes and clear follow it. */
+  /** Segmented control of the cleaning modes with readable labels on every screen size. */
   private _modesBar() {
     const modes = this._modes();
     if (modes.length < 2) return nothing;
     const mode = this.mode;
+    const shortKey = (m: Mode): StringKey => (m === "all" ? "mode.all_short" : m === "goto" ? "mode.goto_short" : (`mode.${m}` as StringKey));
     return html`<div class="segmented" role="radiogroup">
         ${modes.map((m) => html`<button class="option" role="radio" aria-checked=${mode === m ? "true" : "false"} aria-label=${this.t(`mode.${m}` as StringKey)} title=${this.t(`mode.${m}` as StringKey)} @click=${() => this._setMode(m)}>
-          <ha-icon icon=${MODE_ICONS[m]}></ha-icon><span>${this.t(`mode.${m}` as StringKey)}</span>
+          <ha-icon icon=${MODE_ICONS[m]}></ha-icon>
+          <span class="lbl-full">${this.t(`mode.${m}` as StringKey)}</span>
+          <span class="lbl-short">${this.t(shortKey(m))}</span>
         </button>`)}
       </div>
-      ${this._model() ? nothing : this._targetTools("chips tools")}`;
+      ${this._model() ? nothing : this._selectionTools("chips tools")}`;
   }
 
-  /** The cleaning settings in use right now: interactive pills when editable, plus read-only active job settings when locked during cleaning (e.g. CleanGenius). */
+  /** Interactive quick settings when editable, or a compact 1-row summary card when locked during cleaning (e.g. CleanGenius). */
   private _quick() {
     const v = this.vacuum;
     const running = !!v && RUNNING.has(v.state);
@@ -1780,43 +1848,40 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const keys = hasWetNum ? QUICK.filter((k) => k !== "select.mop_pad_humidity") : QUICK;
     const items = keys.map((key) => this.eid(key)).filter((id): id is string => !!id && isUsable(this.st(id)));
     const customized = this.value(this.eid("switch.customized_cleaning") ?? "") === "on";
-    const readonlyTiles: Array<{ label: string; value: string; accent?: boolean }> = [];
     if (running && items.length === 0 && v) {
       const a = v.attributes;
-      if (a.cleangenius_cleaning || (typeof a.cleangenius === "string" && a.cleangenius.toLowerCase() !== "off")) {
-        readonlyTiles.push({
-          label: "CleanGenius",
-          value: this._attrModeLabel(a.cleangenius) || String(a.cleangenius),
-          accent: true,
-        });
-      }
-      if (a.cleaning_mode || a.cleangenius_mode) {
-        readonlyTiles.push({
-          label: this.t("schedule.cleaning_mode"),
-          value: this._attrModeLabel(a.cleangenius_cleaning ? (a.cleangenius_mode || a.cleaning_mode) : a.cleaning_mode),
-        });
-      }
+      const isCG = !!(a.cleangenius_cleaning || (typeof a.cleangenius === "string" && a.cleangenius && a.cleangenius.toLowerCase() !== "off"));
+      const cgLevel = isCG ? this._attrModeLabel(a.cleangenius) : "";
+      const cm = this._attrModeLabel(isCG ? (a.cleangenius_mode || a.cleaning_mode) : a.cleaning_mode);
+      const title = isCG ? `CleanGenius${cgLevel ? ` · ${cgLevel}` : ""}` : cm;
+      const details: string[] = [];
+      if (isCG && cm) details.push(cm);
       if (a.suction_level && String(a.cleaning_mode).toLowerCase() !== "mopping") {
-        readonlyTiles.push({
-          label: this.t("schedule.suction"),
-          value: this._attrModeLabel(a.suction_level),
-        });
+        const s = this._attrModeLabel(a.suction_level);
+        if (s) details.push(s);
       }
       const wet = Number(a.wetness_level);
       if (Number.isFinite(wet) && wet >= 1 && wet <= 32 && String(a.cleaning_mode).toLowerCase() !== "sweeping") {
-        readonlyTiles.push({
-          label: this.t("schedule.wetness"),
-          value: `${this.t(wetnessBandKey(wet))} · ${wet}`,
-        });
+        details.push(`${this.t(wetnessBandKey(wet))} ${wet}`);
       }
       if (a.cleaning_route) {
-        readonlyTiles.push({
-          label: this.t("group.route"),
-          value: this._attrModeLabel(a.cleaning_route),
-        });
+        const r = this._attrModeLabel(a.cleaning_route);
+        if (r) details.push(r);
       }
+      if (!title && !details.length) return nothing;
+      return html`<button class="quick-summary ${isCG ? "accent" : ""}" title=${this.t("status.locked_while_running")} @click=${() => this._openSheet("cleaning")}>
+        <span class="quick-summary-ico"><ha-icon icon=${isCG ? "mdi:auto-fix" : "mdi:tune-variant"}></ha-icon></span>
+        <span class="quick-summary-text">
+          <span class="quick-summary-title">${title}</span>
+          ${details.length ? html`<span class="quick-summary-sub">${details.join(" · ")}</span>` : nothing}
+        </span>
+        <span class="quick-summary-end">
+          <ha-icon class="quick-lock" icon="mdi:lock-outline"></ha-icon>
+          <ha-icon class="quick-chev" icon="mdi:chevron-right"></ha-icon>
+        </span>
+      </button>`;
     }
-    if (!items.length && !readonlyTiles.length && !customized) return nothing;
+    if (!items.length && !customized) return nothing;
     return html`<div class="quick">
       ${items.map((id) => {
         const st = this.st(id)!;
@@ -1824,13 +1889,6 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
         const control = id.startsWith("number.") ? numberInput(this, st, name) : selectPill(this, st, name);
         return html`<div class="quick-item"><span class="quick-label">${name}</span>${control}</div>`;
       })}
-      ${readonlyTiles.map((tile) => html`<div class="quick-item locked ${tile.accent ? "accent" : ""}" role="button" tabindex="0"
-        title=${this.t("status.locked_while_running")}
-        @click=${() => this._openSheet("cleaning")}
-        @keydown=${onKey(() => this._openSheet("cleaning"))}>
-        <span class="quick-label">${tile.label}<ha-icon class="quick-lock" icon="mdi:lock-outline"></ha-icon></span>
-        <span class="quick-static-val">${tile.value}</span>
-      </div>`)}
       ${customized
         ? html`<button class="chip quick-note" @click=${() => this._openSheet("rooms")}>
             <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${this.t("rooms.customize")}</span>
@@ -1839,7 +1897,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </div>`;
   }
 
-  /** Big primary button, optional live room/zone apply button while running, and the icon buttons. */
+  /** Primary actions, with a dedicated full-width confirmation bar when modifying targets live. */
   private _actions() {
     const v = this.vacuum!;
     const p = this._primary();
@@ -1848,31 +1906,38 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const online = hasValue(v);
     const canStop = online && RUNNING.has(v.state);
     const canDock = online && v.state !== "docked" && v.state !== "returning";
-    return html`<div class="actions">
-      <button class="button primary" ?disabled=${!p.run} @click=${() => p.run?.()}>
-        <ha-icon icon=${p.icon}></ha-icon><span>${p.label}</span>
-      </button>
+    return html`<div class="actions-wrap">
       ${liveAction
-        ? html`<button class="button live-apply" @click=${() => liveAction.run()}>
-            <ha-icon icon=${liveAction.icon}></ha-icon><span>${liveAction.label}</span>
-          </button>`
+        ? html`<div class="live-apply-row">
+            <button class="button live-apply" @click=${() => liveAction.run()}>
+              <ha-icon icon=${liveAction.icon}></ha-icon><span>${liveAction.label}</span>
+            </button>
+            <button class="button icon live-cancel" aria-label=${this.t("common.cancel")} title=${this.t("common.cancel")} @click=${() => this._clearSelection()}>
+              <ha-icon icon="mdi:close"></ha-icon>
+            </button>
+          </div>`
         : nothing}
-      ${canStop
-        ? html`<button class="button icon" aria-label=${this.t("action.stop")} title=${this.t("action.stop")} @click=${() => this._call("vacuum", "stop", { entity_id })}>
-            <ha-icon icon="mdi:stop"></ha-icon>
-          </button>`
-        : nothing}
-      <button class="button icon" ?disabled=${!canDock} aria-label=${this.t("action.dock")} title=${this.t("action.dock")} @click=${() => this._call("vacuum", "return_to_base", { entity_id })}>
-        <ha-icon icon="mdi:home-import-outline"></ha-icon>
-      </button>
-      <button class="button icon" ?disabled=${!online} aria-label=${this.t("action.locate")} title=${this.t("action.locate")} @click=${() => this._call("vacuum", "locate", { entity_id })}>
-        <ha-icon icon="mdi:bell-ring-outline"></ha-icon>
-      </button>
-      ${this._hass?.services?.[DOMAIN]?.vacuum_remote_control_move_step
-        ? html`<button class="button icon" ?disabled=${!online} aria-label=${this.t("sheet.remote")} title=${this.t("sheet.remote")} @click=${() => this._openSheet("remote")}>
-            <ha-icon icon="mdi:gamepad-round-outline"></ha-icon>
-          </button>`
-        : nothing}
+      <div class="actions">
+        <button class="button primary" ?disabled=${!p.run} @click=${() => p.run?.()}>
+          <ha-icon icon=${p.icon}></ha-icon><span>${p.label}</span>
+        </button>
+        ${canStop
+          ? html`<button class="button icon" aria-label=${this.t("action.stop")} title=${this.t("action.stop")} @click=${() => this._call("vacuum", "stop", { entity_id })}>
+              <ha-icon icon="mdi:stop"></ha-icon>
+            </button>`
+          : nothing}
+        <button class="button icon" ?disabled=${!canDock} aria-label=${this.t("action.dock")} title=${this.t("action.dock")} @click=${() => this._call("vacuum", "return_to_base", { entity_id })}>
+          <ha-icon icon="mdi:home-import-outline"></ha-icon>
+        </button>
+        <button class="button icon wide-only" ?disabled=${!online} aria-label=${this.t("action.locate")} title=${this.t("action.locate")} @click=${() => this.locate()}>
+          <ha-icon icon="mdi:bell-ring-outline"></ha-icon>
+        </button>
+        ${this.canRemote
+          ? html`<button class="button icon wide-only" ?disabled=${!online} aria-label=${this.t("sheet.remote")} title=${this.t("sheet.remote")} @click=${() => this.openRemote()}>
+              <ha-icon icon="mdi:gamepad-round-outline"></ha-icon>
+            </button>`
+          : nothing}
+      </div>
     </div>`;
   }
 

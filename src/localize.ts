@@ -12,10 +12,12 @@ import type { HomeAssistant } from "./types";
 
 const en = {
   "mode.all": "Whole home",
+  "mode.all_short": "Home",
   "mode.rooms": "Rooms",
   "mode.zone": "Zone",
   "mode.spot": "Spot",
   "mode.goto": "Go to",
+  "mode.goto_short": "Go to",
 
   "hint.all": "Cleans every room with the current settings",
   "hint.rooms": "Tap the rooms to clean, in order",
@@ -37,9 +39,12 @@ const en = {
   "action.clean_spot": "Clean spot",
   "action.go_here": "Go here",
   "action.clear": "Clear",
+  "action.clear_short": "Clear",
   "action.passes": "Passes",
   "action.stain_cleaning": "Stain cleaning",
+  "action.stain_short": "Stains",
   "action.skip_room": "Skip {name}",
+  "action.skip_short": "Skip",
   "action.update_rooms": "Apply ({n} rooms)",
   "status.locked_while_running": "Locked by the robot during the current cleaning run",
 
@@ -285,10 +290,12 @@ type Key = keyof typeof en;
 
 const it: Record<Key, string> = {
   "mode.all": "Tutta la casa",
+  "mode.all_short": "Casa",
   "mode.rooms": "Stanze",
   "mode.zone": "Zona",
   "mode.spot": "Punto",
   "mode.goto": "Vai a",
+  "mode.goto_short": "Vai",
 
   "hint.all": "Pulisce tutte le stanze con le impostazioni attuali",
   "hint.rooms": "Tocca le stanze da pulire, nell'ordine",
@@ -310,9 +317,12 @@ const it: Record<Key, string> = {
   "action.clean_spot": "Pulisci qui",
   "action.go_here": "Vai qui",
   "action.clear": "Annulla selezione",
+  "action.clear_short": "Azzera",
   "action.passes": "Passaggi",
   "action.stain_cleaning": "Pulizia macchie",
+  "action.stain_short": "Macchie",
   "action.skip_room": "Salta {name}",
+  "action.skip_short": "Salta",
   "action.update_rooms": "Applica ({n} stanze)",
   "status.locked_while_running": "Bloccato dal robot durante la pulizia in corso",
 
@@ -557,10 +567,12 @@ const it: Record<Key, string> = {
 // German uses the informal "du", as Home Assistant does, and a space before "%".
 const de: Record<Key, string> = {
   "mode.all": "Ganzes Zuhause",
+  "mode.all_short": "Haus",
   "mode.rooms": "Räume",
   "mode.zone": "Zone",
   "mode.spot": "Punkt",
   "mode.goto": "Hinfahren",
+  "mode.goto_short": "Ziel",
 
   "hint.all": "Reinigt alle Räume mit den aktuellen Einstellungen",
   "hint.rooms": "Tippe die Räume in der gewünschten Reihenfolge an",
@@ -582,9 +594,12 @@ const de: Record<Key, string> = {
   "action.clean_spot": "Stelle reinigen",
   "action.go_here": "Hierhin fahren",
   "action.clear": "Auswahl aufheben",
+  "action.clear_short": "Leeren",
   "action.passes": "Durchgänge",
   "action.stain_cleaning": "Fleckenreinigung",
+  "action.stain_short": "Flecken",
   "action.skip_room": "{name} überspringen",
+  "action.skip_short": "Überspr.",
   "action.update_rooms": "Anwenden ({n} Räume)",
   "status.locked_while_running": "Während der laufenden Reinigung vom Roboter gesperrt",
 
@@ -830,10 +845,12 @@ const de: Record<Key, string> = {
 // before ":", "?" and "%" and inside « ».
 const fr: Record<Key, string> = {
   "mode.all": "Toute la maison",
+  "mode.all_short": "Maison",
   "mode.rooms": "Pièces",
   "mode.zone": "Zone",
   "mode.spot": "Point",
   "mode.goto": "Aller à",
+  "mode.goto_short": "Aller",
 
   "hint.all": "Nettoie toutes les pièces avec les réglages actuels",
   "hint.rooms": "Touchez les pièces à nettoyer, dans l'ordre",
@@ -855,9 +872,12 @@ const fr: Record<Key, string> = {
   "action.clean_spot": "Nettoyer ici",
   "action.go_here": "Aller ici",
   "action.clear": "Effacer la sélection",
+  "action.clear_short": "Effacer",
   "action.passes": "Passages",
   "action.stain_cleaning": "Nettoyage de taches",
+  "action.stain_short": "Taches",
   "action.skip_room": "Passer {name}",
+  "action.skip_short": "Passer",
   "action.update_rooms": "Appliquer ({n} pièces)",
   "status.locked_while_running": "Verrouillé par le robot pendant le nettoyage en cours",
 
@@ -1102,10 +1122,12 @@ const fr: Record<Key, string> = {
 // Spanish uses "tú", as Home Assistant does.
 const es: Record<Key, string> = {
   "mode.all": "Toda la casa",
+  "mode.all_short": "Casa",
   "mode.rooms": "Habitaciones",
   "mode.zone": "Zona",
   "mode.spot": "Punto",
   "mode.goto": "Ir a",
+  "mode.goto_short": "Ir",
 
   "hint.all": "Limpia todas las habitaciones con los ajustes actuales",
   "hint.rooms": "Toca las habitaciones que quieres limpiar, en orden",
@@ -1128,9 +1150,12 @@ const es: Record<Key, string> = {
   "action.clean_spot": "Limpiar aquí",
   "action.go_here": "Ir aquí",
   "action.clear": "Borrar selección",
+  "action.clear_short": "Limpiar",
   "action.passes": "Pasadas",
   "action.stain_cleaning": "Limpieza de manchas",
+  "action.stain_short": "Manchas",
   "action.skip_room": "Saltar {name}",
+  "action.skip_short": "Saltar",
   "action.update_rooms": "Aplicar ({n} hab.)",
   "status.locked_while_running": "Bloqueado por el robot durante la limpieza en curso",
 

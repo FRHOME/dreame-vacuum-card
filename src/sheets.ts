@@ -65,6 +65,9 @@ export interface SheetHost extends Host {
   remoteStop(): void;
   setRemoteFast(fast: boolean): void;
   dock(): void;
+  locate(): void;
+  canRemote: boolean;
+  openRemote(): void;
   /** About: card version, debug info for bug reports, issue form. */
   version: string;
   issueUrl: string;
@@ -310,6 +313,7 @@ export function roomsSheet(host: SheetHost) {
 export function stationSheet(host: SheetHost) {
   const drying = host.st(host.eid("sensor.drying_progress"));
   const dryingLeft = host.st(host.eid("sensor.drying_left"));
+  const online = hasValue(host.vacuum);
   const actions = STATION_ACTIONS
     .map((key) => ({ key, id: host.eid(key) }))
     .filter((a): a is { key: string; id: string } => !!a.id && host.st(a.id)?.state !== "unavailable");
@@ -323,7 +327,7 @@ export function stationSheet(host: SheetHost) {
           </div>
         </section>`
       : nothing}
-    ${actions.length
+    ${actions.length || online
       ? html`<section class="group">
           <h3 class="group-title">${host.t("group.station_actions")}</h3>
           <div class="action-grid">
@@ -344,6 +348,18 @@ export function stationSheet(host: SheetHost) {
                 <span>${host.label(id)}</span>
               </button>`;
             })}
+            ${online
+              ? html`<button class="action-tile" @click=${() => host.locate()}>
+                  <ha-icon icon="mdi:bell-ring-outline"></ha-icon>
+                  <span>${host.t("action.locate")}</span>
+                </button>`
+              : nothing}
+            ${online && host.canRemote
+              ? html`<button class="action-tile" @click=${() => host.openRemote()}>
+                  <ha-icon icon="mdi:gamepad-round-outline"></ha-icon>
+                  <span>${host.t("sheet.remote")}</span>
+                </button>`
+              : nothing}
           </div>
         </section>`
       : nothing}

@@ -2,6 +2,15 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.17-frhome.1] - 2026-12-29
+
+### Responsive UX Overhaul (Phone, Tablet & Desktop)
+- **Zero-overlap 3-band map card**: moves the floor selector, Planning pill, live Skip-room pill, room strip, and contextual selection tools (`×1`, Stains, Clear) completely outside the map canvas into clean top and bottom bands so nothing ever covers the floor plan on phones, tablets, or desktops.
+- **Progressive disclosure for selection tools**: hides passes, stain-cleaning, and clear pills until at least one room, zone, or spot is actually selected, keeping the resting and monitoring views clean and readable.
+- **Single-line live telemetry bar with real progress bar**: replaces the multi-row wrapping status pills and duplicated header text with a crisp header subtitle (`CleanGenius · Routine · Aspirer & laver`) plus one unified horizontal bar (`71% · 18 m² · 26 min` | `● Cuisine`) with an edge-to-edge progress bar underneath.
+- **Primary actions above the fold on mobile**: moves the action bar directly beneath the mode selector (above quick settings), renders readable icon+label mode tabs on narrow phones (`Maison`, `Pièces`, `Zone`, `Point`, `Aller`), displays a dedicated full-width labeled green `Apply (N rooms)` + Cancel bar when editing mid-run, and moves secondary utilities (`Locate`, `Remote`) into the Station sheet on compact screens while keeping them on wide screens.
+- **Compact 1-row live settings summary**: collapses locked CleanGenius/running job settings from 5 stacked tiles into one sleek tappable summary bar (`CleanGenius · Routine` / `Aspirer & laver · Classique · Humide 16 · Classique 🔒 ›`), cutting vertical scroll height in half on phones.
+
 ## [0.1.16-frhome.1] - 2026-12-29
 
 ### Features & Live Cleaning UX

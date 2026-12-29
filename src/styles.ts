@@ -35,7 +35,7 @@ export const cardStyles = css`
     box-shadow: var(--ha-card-box-shadow, none);
   }
   .card {
-    padding: 0 14px 14px;
+    padding: 0 12px 12px;
     container-type: inline-size;
     font-family: var(--card-font);
     color: var(--primary-text-color);
@@ -45,7 +45,27 @@ export const cardStyles = css`
   .layout {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
+  }
+  @container (min-width: 560px) {
+    .card {
+      padding: 0 16px 16px;
+    }
+    .layout {
+      gap: 12px;
+    }
+  }
+  /* Responsive full / short label pair */
+  .lbl-short {
+    display: none;
+  }
+  @container (max-width: 479px) {
+    .lbl-full {
+      display: none;
+    }
+    .lbl-short {
+      display: inline;
+    }
   }
   button {
     font: inherit;
@@ -168,10 +188,28 @@ export const cardStyles = css`
     letter-spacing: -0.3px;
   }
   .secondary {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
     font-size: 13px;
     font-weight: 500;
     line-height: 17px;
     color: var(--secondary-text-color);
+  }
+  .secondary-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .secondary.cg {
+    color: var(--card-accent);
+    font-weight: 600;
+  }
+  .cg-ico {
+    flex: none;
+    --mdc-icon-size: 14px;
   }
   .battery {
     flex: none;
@@ -301,69 +339,176 @@ export const cardStyles = css`
     }
   }
 
-  /* ---------------------------------------------------------- map (frosted glass overlays) */
-  .map-wrap {
+  /* ---------------------------------------------------------- status & live progress bar */
+  .status {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .live-bar {
     position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    min-height: 38px;
+    padding: 0 12px 2px;
+    border-radius: 14px;
+    background: var(--fill);
+    overflow: hidden;
+  }
+  .live-metrics {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .live-stat {
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    color: var(--primary-text-color);
+    padding: 4px 2px;
+    border-radius: 6px;
+  }
+  .live-stat.accent {
+    color: var(--card-accent);
+    font-weight: 700;
+  }
+  .live-sep {
+    color: var(--secondary-text-color);
+    opacity: 0.55;
+    font-size: 12px;
+  }
+  .live-room {
+    flex: 0 1 auto;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 8px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--surface) 64%, transparent);
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--primary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .live-room span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .live-room-dot {
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--success-color, #30D158);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--success-color, #30D158) 32%, transparent);
+  }
+  .live-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 2.5px;
+    background: color-mix(in srgb, var(--card-accent) 18%, transparent);
+  }
+  .live-progress-fill {
+    height: 100%;
+    background: var(--card-accent);
+    transition: width 320ms ease;
+  }
+
+  /* ---------------------------------------------------------- map card (non-overlapping top/canvas/foot) */
+  .map-wrap {
+    display: flex;
+    flex-direction: column;
     border-radius: 20px;
     overflow: hidden;
     background: var(--map-bg);
     box-shadow: inset 0 0 0 0.5px var(--hairline);
   }
+  .map-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px 10px;
+    border-bottom: 0.5px solid var(--hairline);
+  }
+  .map-head-start,
+  .map-head-end {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+  }
+  .map-head .chip {
+    height: 32px;
+    padding: 0 11px 0 9px;
+    font-size: 12.5px;
+    --mdc-icon-size: 16px;
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
+  }
+  .map-head .chip.active {
+    background: color-mix(in srgb, var(--card-accent) 20%, var(--surface));
+    color: var(--card-accent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 42%, transparent);
+  }
+  .map-canvas {
+    position: relative;
+    width: 100%;
+    height: clamp(195px, calc(100cqw / var(--map-aspect, 1.25)), 270px);
+  }
+  @container (min-width: 560px) {
+    .map-canvas {
+      height: clamp(260px, calc(100cqw / var(--map-aspect, 1.25)), 420px);
+    }
+  }
   frhome-dreame-card-map {
     width: 100%;
-    max-height: 70vh;
+    height: 100%;
+  }
+  .map-foot {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px 10px;
+    border-top: 0.5px solid var(--hairline);
   }
   .map-hint {
-    position: absolute;
-    left: 10px;
-    bottom: 10px;
-    max-width: calc(100% - 20px);
-    padding: 6px 12px;
-    box-sizing: border-box;
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 78%, transparent);
-    backdrop-filter: blur(18px) saturate(1.7);
-    -webkit-backdrop-filter: blur(18px) saturate(1.7);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 4px 16px rgba(0, 0, 0, 0.24);
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 500;
-    line-height: 16px;
+    line-height: 17px;
     color: var(--secondary-text-color);
-    pointer-events: none;
+    padding: 2px 2px;
   }
-  /* Floating frosted pills at the top-left of the map */
-  .map-tools {
-    position: absolute;
-    top: 10px;
-    left: 10px;
-    right: 54px;
+  .map-sel-tools {
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     gap: 6px;
-    pointer-events: none;
   }
-  .map-tools .chip {
-    pointer-events: auto;
-    height: 34px;
-    background: color-mix(in srgb, var(--surface) 74%, transparent);
-    backdrop-filter: blur(18px) saturate(1.7);
-    -webkit-backdrop-filter: blur(18px) saturate(1.7);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15), 0 4px 16px rgba(0, 0, 0, 0.24);
-    color: var(--primary-text-color);
+  .map-sel-tools .chip {
+    height: 30px;
+    padding: 0 10px 0 8px;
+    font-size: 12px;
+    --mdc-icon-size: 15px;
+    background: color-mix(in srgb, var(--surface) 72%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
   }
-  .map-tools .chip.active,
-  .map-tools .chip[aria-pressed="true"] {
-    background: color-mix(in srgb, var(--card-accent) 26%, color-mix(in srgb, var(--surface) 78%, transparent));
-    color: var(--card-accent);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 50%, transparent), 0 4px 16px rgba(0, 0, 0, 0.24);
-  }
-  .map-tools .chip.active ha-icon,
-  .map-tools .chip[aria-pressed="true"] ha-icon {
-    color: var(--card-accent);
+  .map-sel-tools .clear-chip {
+    margin-left: auto;
+    color: var(--secondary-text-color);
   }
   .chip.floor {
     position: relative;
-    max-width: 170px;
+    max-width: 160px;
     padding-right: 7px;
   }
   .chip.floor .chip-value {
@@ -386,12 +531,8 @@ export const cardStyles = css`
     cursor: pointer;
     font-size: 16px;
   }
-  /* Bottom room strip: frosted glass pills */
+  /* Bottom room strip: clean horizontal pill bar outside the map canvas */
   .map-rooms {
-    position: absolute;
-    left: 10px;
-    right: 10px;
-    bottom: 10px;
     display: flex;
     gap: 6px;
     overflow-x: auto;
@@ -409,27 +550,28 @@ export const cardStyles = css`
     cursor: grabbing;
   }
   .map-rooms[data-more-start] {
-    --fade-start: 28px;
+    --fade-start: 24px;
   }
   .map-rooms[data-more-end] {
-    --fade-end: 28px;
+    --fade-end: 24px;
   }
   .map-rooms::-webkit-scrollbar {
     display: none;
   }
   .map-rooms .chip {
     flex: none;
-    height: 34px;
-    background: color-mix(in srgb, var(--surface) 78%, transparent);
-    backdrop-filter: blur(18px) saturate(1.7);
-    -webkit-backdrop-filter: blur(18px) saturate(1.7);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), 0 4px 14px rgba(0, 0, 0, 0.24);
+    height: 32px;
+    padding: 0 11px 0 9px;
+    font-size: 12.5px;
+    --mdc-icon-size: 16px;
+    background: color-mix(in srgb, var(--surface) 76%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
   }
   .map-rooms .chip[aria-pressed="true"],
   .map-rooms .chip[aria-current="true"] {
     background: var(--card-accent);
     color: #fff;
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--card-accent) 42%, transparent);
+    box-shadow: 0 2px 10px color-mix(in srgb, var(--card-accent) 36%, transparent);
   }
   .map-rooms .chip[aria-pressed="true"] ha-icon,
   .map-rooms .chip[aria-current="true"] ha-icon {
@@ -440,30 +582,28 @@ export const cardStyles = css`
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    height: 34px;
-    padding: 0 11px 0 9px;
+    height: 32px;
+    padding: 0 10px 0 8px;
     box-sizing: border-box;
     border-radius: 999px;
-    background: color-mix(in srgb, var(--surface) 74%, transparent);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.12);
+    background: color-mix(in srgb, var(--surface) 64%, transparent);
+    box-shadow: inset 0 0 0 0.5px var(--hairline);
     font-size: 12px;
     font-weight: 600;
     color: var(--secondary-text-color);
-    --mdc-icon-size: 16px;
+    --mdc-icon-size: 15px;
   }
   @container (max-width: 480px) {
     .map-rooms .strip-label {
-      padding: 0 9px;
+      padding: 0 8px;
     }
     .map-rooms .strip-label span {
       display: none;
     }
   }
   .map-rooms .chip.queued {
-    background: color-mix(in srgb, var(--chip-color, var(--card-accent)) 20%, color-mix(in srgb, var(--surface) 78%, transparent));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip-color, var(--card-accent)) 45%, transparent), 0 4px 14px rgba(0, 0, 0, 0.24);
+    background: color-mix(in srgb, var(--chip-color, var(--card-accent)) 20%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip-color, var(--card-accent)) 45%, transparent);
   }
   .map-rooms .chip.done {
     opacity: 0.72;
@@ -542,9 +682,9 @@ export const cardStyles = css`
   }
   .option {
     position: relative;
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
-    padding: 0 8px;
+    padding: 0 6px;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -572,17 +712,30 @@ export const cardStyles = css`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  @container (max-width: 420px) {
-    .option span {
-      display: none;
+  @container (max-width: 479px) {
+    .segmented {
+      height: 50px;
+    }
+    .option {
+      flex-direction: column;
+      gap: 2px;
+      padding: 4px 2px;
+      font-size: 10.5px;
+      line-height: 12px;
+      --mdc-icon-size: 17px;
     }
   }
 
-  /* ---------------------------------------------------------- quick settings (borderless iOS tiles) */
+  /* ---------------------------------------------------------- quick settings (borderless iOS tiles & compact live summary) */
   .quick {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
+  }
+  @container (min-width: 560px) {
+    .quick {
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    }
   }
   @container (max-width: 280px) {
     .quick {
@@ -596,8 +749,8 @@ export const cardStyles = css`
     justify-content: center;
     gap: 2px;
     min-width: 0;
-    min-height: 54px;
-    padding: 7px 13px;
+    min-height: 50px;
+    padding: 6px 12px;
     box-sizing: border-box;
     border-radius: var(--radius);
     background: var(--fill);
@@ -628,29 +781,84 @@ export const cardStyles = css`
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .quick-lock {
+  .quick-summary {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    min-height: 52px;
+    padding: 9px 12px;
+    box-sizing: border-box;
+    border-radius: var(--radius);
+    background: var(--fill);
+    text-align: start;
+  }
+  .quick-summary.accent {
+    background: color-mix(in srgb, var(--card-accent) 14%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 32%, transparent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .quick-summary:hover {
+      background: var(--fill-strong);
+    }
+    .quick-summary.accent:hover {
+      background: color-mix(in srgb, var(--card-accent) 20%, var(--surface));
+    }
+  }
+  .quick-summary-ico {
     flex: none;
-    opacity: 0.55;
-    --mdc-icon-size: 12px;
-  }
-  .quick-item.locked {
-    cursor: pointer;
-  }
-  .quick-item.locked.accent {
-    background: color-mix(in srgb, var(--card-accent) 18%, var(--surface));
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 36%, transparent);
-  }
-  .quick-item.locked.accent .quick-label,
-  .quick-item.locked.accent .quick-static-val {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: color-mix(in srgb, var(--card-accent) 18%, transparent);
     color: var(--card-accent);
+    --mdc-icon-size: 18px;
   }
-  .quick-static-val {
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: -0.1px;
+  .quick-summary-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .quick-summary-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: var(--primary-text-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .quick-summary.accent .quick-summary-title {
+    color: var(--card-accent);
+  }
+  .quick-summary-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--secondary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .quick-summary-end {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--secondary-text-color);
+  }
+  .quick-lock {
+    flex: none;
+    opacity: 0.6;
+    --mdc-icon-size: 14px;
+  }
+  .quick-chev {
+    flex: none;
+    opacity: 0.55;
+    --mdc-icon-size: 18px;
   }
   .quick-item > .pill {
     position: static;
@@ -741,6 +949,12 @@ export const cardStyles = css`
   }
 
   /* ---------------------------------------------------------- action buttons (Apple squircle) */
+  .actions-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .live-apply-row,
   .actions {
     display: flex;
     gap: 8px;
@@ -771,21 +985,24 @@ export const cardStyles = css`
     }
   }
   .button.primary {
-    flex: 2 1 0;
+    flex: 1 1 0;
     background: var(--card-accent);
     color: #fff;
     box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24), 0 4px 14px color-mix(in srgb, var(--card-accent) 32%, transparent);
   }
   .button.live-apply {
-    flex: 2 1 0;
+    flex: 1 1 0;
     background: color-mix(in srgb, var(--success-color, #30D158) 22%, var(--surface));
     color: var(--success-color, #30D158);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success-color, #30D158) 45%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success-color, #30D158) 48%, transparent);
   }
   @media (hover: hover) and (pointer: fine) {
     .button.live-apply:hover:not(:disabled) {
       background: color-mix(in srgb, var(--success-color, #30D158) 30%, var(--surface));
     }
+  }
+  .button.live-cancel {
+    color: var(--secondary-text-color);
   }
   @media (hover: hover) and (pointer: fine) {
     .button.primary:hover:not(:disabled) {
@@ -795,6 +1012,11 @@ export const cardStyles = css`
   .button.icon {
     flex: 0 0 44px;
     padding: 0;
+  }
+  @container (max-width: 579px) {
+    .button.wide-only {
+      display: none;
+    }
   }
   .button:disabled {
     color: var(--disabled-text-color, rgba(235, 235, 245, 0.30));
@@ -816,11 +1038,14 @@ export const cardStyles = css`
   .menu {
     display: grid;
     grid-template-columns: repeat(6, minmax(0, 1fr));
-    gap: 4px;
+    gap: 6px;
   }
-  @container (max-width: 420px) {
+  @container (max-width: 559px) {
     .menu {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .menu-item {
+      background: var(--fill);
     }
   }
   .menu-item {
@@ -830,13 +1055,13 @@ export const cardStyles = css`
     align-items: center;
     justify-content: center;
     gap: 3px;
-    padding: 8px 4px 7px;
+    padding: 9px 4px 8px;
     border-radius: 14px;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: -0.05px;
     color: var(--secondary-text-color);
-    --mdc-icon-size: 21px;
+    --mdc-icon-size: 20px;
     overflow: hidden;
   }
   .menu-item span {
@@ -1312,7 +1537,8 @@ export const cardStyles = css`
       background: var(--fill-strong);
     }
   }
-  .action-tile ha-state-icon {
+  .action-tile ha-state-icon,
+  .action-tile ha-icon {
     color: var(--card-accent);
   }
   .action-tile.confirming {
@@ -1862,7 +2088,7 @@ export const cardStyles = css`
     .layout {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      grid-template-rows: auto auto auto minmax(160px, max-content);
+      grid-template-rows: auto auto auto minmax(220px, max-content);
       grid-auto-rows: auto;
       align-content: start;
       gap: 0 12px;
@@ -1887,6 +2113,7 @@ export const cardStyles = css`
       flex: 0 0 auto;
       min-width: 58px;
       padding-inline: 8px;
+      background: transparent;
     }
     .menu-item .dot {
       right: calc(50% - 16px);
@@ -1905,8 +2132,8 @@ export const cardStyles = css`
     .layout > .map-wrap {
       grid-row: 4;
     }
-    frhome-dreame-card-map {
-      max-height: max(240px, calc(100vh - 300px));
+    .map-canvas {
+      height: clamp(300px, calc(100cqw / var(--map-aspect, 1.25)), max(300px, calc(100vh - 340px)));
     }
     .layout > .map-note {
       grid-row: 5;
@@ -1916,9 +2143,11 @@ export const cardStyles = css`
     }
     .layout > .segmented {
       grid-area: 7 / 1 / auto / span 7;
+      align-self: end;
     }
-    .layout > .actions {
+    .layout > .actions-wrap {
       grid-area: 7 / 8 / auto / -1;
+      align-self: end;
     }
     .layout > .tools {
       grid-row: 8;
@@ -1926,8 +2155,11 @@ export const cardStyles = css`
     .layout > .shortcuts-strip {
       grid-row: 9;
     }
-    .layout > .quick {
+    .layout > .quick,
+    .layout > .quick-summary {
       grid-row: 10;
+    }
+    .layout > .quick {
       grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     }
     .layout:not(:has(> .map-wrap)) {
@@ -1936,17 +2168,23 @@ export const cardStyles = css`
     .layout:not(:has(> .menu)) > .tile {
       grid-column-end: -1;
     }
-    .layout:not(:has(> .actions)) > .segmented {
+    .layout:not(:has(> .actions-wrap)) > .segmented {
       grid-column-end: -1;
     }
-    .layout:not(:has(> .segmented)) > .actions {
+    .layout:not(:has(> .segmented)) > .actions-wrap {
       grid-column-start: 1;
     }
     :host([layout="panel"]) .layout {
-      height: max(480px, calc(var(--screen-height, 100vh) - 12px - var(--safe-area-inset-bottom, 0px)));
+      height: max(500px, calc(var(--screen-height, 100vh) - 16px - var(--safe-area-inset-bottom, 0px)));
+      grid-template-rows: auto auto auto minmax(220px, 1fr);
     }
-    :host([layout="panel"]) frhome-dreame-card-map {
-      max-height: 100%;
+    :host([layout="panel"]) .map-wrap {
+      min-height: 0;
+    }
+    :host([layout="panel"]) .map-canvas {
+      flex: 1 1 0;
+      height: auto;
+      min-height: 220px;
     }
   }
 
