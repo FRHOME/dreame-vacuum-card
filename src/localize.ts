@@ -39,6 +39,9 @@ const en = {
   "action.clear": "Clear",
   "action.passes": "Passes",
   "action.stain_cleaning": "Stain cleaning",
+  "action.skip_room": "Skip {name}",
+  "action.update_rooms": "Apply ({n} rooms)",
+  "status.locked_while_running": "Locked by the robot during the current cleaning run",
 
   "map.zoom_in": "Zoom in",
   "map.zoom_out": "Zoom out",
@@ -309,6 +312,9 @@ const it: Record<Key, string> = {
   "action.clear": "Annulla selezione",
   "action.passes": "Passaggi",
   "action.stain_cleaning": "Pulizia macchie",
+  "action.skip_room": "Salta {name}",
+  "action.update_rooms": "Applica ({n} stanze)",
+  "status.locked_while_running": "Bloccato dal robot durante la pulizia in corso",
 
   "map.zoom_in": "Ingrandisci",
   "map.zoom_out": "Riduci",
@@ -578,6 +584,9 @@ const de: Record<Key, string> = {
   "action.clear": "Auswahl aufheben",
   "action.passes": "Durchgänge",
   "action.stain_cleaning": "Fleckenreinigung",
+  "action.skip_room": "{name} überspringen",
+  "action.update_rooms": "Anwenden ({n} Räume)",
+  "status.locked_while_running": "Während der laufenden Reinigung vom Roboter gesperrt",
 
   "map.zoom_in": "Vergrößern",
   "map.zoom_out": "Verkleinern",
@@ -848,6 +857,9 @@ const fr: Record<Key, string> = {
   "action.clear": "Effacer la sélection",
   "action.passes": "Passages",
   "action.stain_cleaning": "Nettoyage de taches",
+  "action.skip_room": "Passer {name}",
+  "action.update_rooms": "Appliquer ({n} pièces)",
+  "status.locked_while_running": "Verrouillé par le robot pendant le nettoyage en cours",
 
   "map.zoom_in": "Zoom avant",
   "map.zoom_out": "Zoom arrière",
@@ -1118,6 +1130,9 @@ const es: Record<Key, string> = {
   "action.clear": "Borrar selección",
   "action.passes": "Pasadas",
   "action.stain_cleaning": "Limpieza de manchas",
+  "action.skip_room": "Saltar {name}",
+  "action.update_rooms": "Aplicar ({n} hab.)",
+  "status.locked_while_running": "Bloqueado por el robot durante la limpieza en curso",
 
   "map.zoom_in": "Acercar",
   "map.zoom_out": "Alejar",

@@ -77,12 +77,15 @@ export class DreameCardMap extends LitElement {
     zones: { attribute: false },
     point: { attribute: false },
     extraRotation: { attribute: false },
+    insetTop: { attribute: false },
     insetBottom: { attribute: false },
     showPath: { attribute: false },
     showRestrictions: { attribute: false },
     showLabels: { attribute: false },
     simplifyMap: { attribute: false },
     currentRoom: { attribute: false },
+    activeRooms: { attribute: false },
+    completedRooms: { attribute: false },
     furniture: { attribute: false },
     carpets: { attribute: false },
     obstacles: { attribute: false },
@@ -101,6 +104,8 @@ export class DreameCardMap extends LitElement {
   declare zones: Zone[];
   declare point?: Point;
   declare extraRotation: number;
+  /** Pixels at the top covered by the parent's overlays: the fitted map stays below them. */
+  declare insetTop: number;
   /** Pixels at the bottom covered by the parent's overlays: the fitted map stays above them. */
   declare insetBottom: number;
   declare showPath: boolean;
@@ -109,6 +114,10 @@ export class DreameCardMap extends LitElement {
   declare simplifyMap: boolean;
   /** Segment id of the room currently being cleaned, if any. */
   declare currentRoom?: number;
+  /** Segment ids queued in the active run (when running); empty when idle. */
+  declare activeRooms: number[];
+  /** Segment ids already completed in the active run. */
+  declare completedRooms: number[];
   /** Furniture and carpets to draw (mm); empty to hide them. */
   declare furniture: Furniture[];
   declare carpets: number[][];
@@ -136,11 +145,14 @@ export class DreameCardMap extends LitElement {
     this.selected = [];
     this.zones = [];
     this.extraRotation = 0;
+    this.insetTop = 0;
     this.insetBottom = 0;
     this.showPath = true;
     this.showRestrictions = true;
     this.showLabels = true;
     this.simplifyMap = true;
+    this.activeRooms = [];
+    this.completedRooms = [];
     this.furniture = [];
     this.carpets = [];
     this.obstacles = [];
@@ -196,7 +208,9 @@ export class DreameCardMap extends LitElement {
 
   /** Refits the view when the map changes shape (another map, rotation), not on every new frame. */
   protected willUpdate(changed: PropertyValues) {
-    if (changed.has("insetBottom") && changed.get("insetBottom") !== undefined) this._fit();
+    if ((changed.has("insetTop") && changed.get("insetTop") !== undefined) || (changed.has("insetBottom") && changed.get("insetBottom") !== undefined)) {
+      this._fit();
+    }
     if (changed.has("model") || changed.has("extraRotation")) {
       const key = this.model ? `${this.model.kind}:${this.rotation}:${Math.round(this.model.bounds.minX / 50)}:${Math.round(this.model.bounds.maxY / 50)}` : "";
       if (key !== this._fitted) this._fit();
@@ -214,14 +228,17 @@ export class DreameCardMap extends LitElement {
     this._setView(zoomAt(this._view, this._size[0], factor, [this._size[0] / 2, this._size[1] / 2], ...this._limits()));
   }
 
-  /** The whole map fitted above the bottom inset, as a view of the full element. */
+  /** The whole map fitted between top and bottom overlays, as a view of the full element. */
   private _fitView(): View | undefined {
     const world = this._world;
     const [w, h] = this._size;
-    if (!world || !(w > 0)) return undefined;
-    const inset = Math.min(this.insetBottom || 0, h * 0.4);
-    const v = fitView(world, w, h - inset);
-    return { ...v, h: h * (v.w / w) };
+    if (!world || !(w > 0) || !(h > 0)) return undefined;
+    const top = Math.min(this.insetTop || 0, h * 0.28);
+    const bottom = Math.min(this.insetBottom || 0, h * 0.35);
+    const availH = Math.max(40, h - top - bottom);
+    const v = fitView(world, w, availH);
+    const worldPerPx = v.w / w;
+    return { x: v.x, y: v.y - top * worldPerPx, w: v.w, h: h * worldPerPx };
   }
 
   /** Resets the view to the whole map and remembers which map shape it fits. */
@@ -541,6 +558,15 @@ export class DreameCardMap extends LitElement {
     .room.hidden-room {
       opacity: 0.08;
     }
+    .room.queued {
+      opacity: 0.52;
+    }
+    .room.excluded {
+      opacity: 0.14;
+    }
+    .room.done {
+      opacity: 0.34;
+    }
     .room.current {
       opacity: 0.72;
       stroke: var(--map-accent);
@@ -754,6 +780,18 @@ export class DreameCardMap extends LitElement {
       font-size: 10px;
       line-height: 16px;
     }
+    .label .done-dot {
+      flex: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--success-color, #30D158);
+      color: #fff;
+      --mdc-icon-size: 11px;
+    }
     .pin {
       position: absolute;
       transform: translate(-50%, -100%);
@@ -896,11 +934,26 @@ export class DreameCardMap extends LitElement {
   private _vector(m: Extract<MapModel, { kind: "vector" }>) {
     const ps = m.pixelSize;
     const sel = new Set(this.selected);
+    const active = new Set(this.activeRooms);
+    const done = new Set(this.completedRooms);
+    const hasJob = active.size > 0 && sel.size === 0;
     const hidden = new Set(this.rooms.filter((r) => r.hidden).map((r) => r.id));
     const poly = (pts: number[]) => pts.join(" ");
     const smooth = this.simplifyMap;
     const visibleSegments = m.segments.filter((s) => !hidden.has(s.id));
     const hasSmoothInterior = Boolean(m.smoothFloor || visibleSegments.length);
+    const roomClass = (id: number) => {
+      if (hidden.has(id)) return "room hidden-room";
+      const parts = ["room"];
+      if (sel.has(id)) parts.push("selected");
+      if (id === this.currentRoom) parts.push("current");
+      else if (hasJob) {
+        if (done.has(id)) parts.push("done");
+        else if (active.has(id)) parts.push("queued");
+        else parts.push("excluded");
+      }
+      return parts.join(" ");
+    };
     return svg`
       <g transform="scale(${ps})" class=${smooth ? "smooth" : ""} shape-rendering=${smooth ? "geometricPrecision" : "crispEdges"}>
         ${smooth && hasSmoothInterior
@@ -915,13 +968,13 @@ export class DreameCardMap extends LitElement {
             </g>
             ${m.smoothFloor ? svg`<path class="floor" fill-rule="evenodd" d=${m.smoothFloor}></path>` : nothing}
             ${m.segments.map(
-              (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${s.id === this.currentRoom ? "current" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" fill-rule="evenodd" d=${s.smoothD}></path>`,
+              (s) => svg`<path class=${roomClass(s.id)} style="--room-color:${roomColor(s.id)}" fill-rule="evenodd" d=${s.smoothD}></path>`,
             )}
           `
           : svg`
             <path class="floor" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothFloor : m.floor}></path>
             ${m.segments.map(
-              (s) => svg`<path class="room ${sel.has(s.id) ? "selected" : ""} ${s.id === this.currentRoom ? "current" : ""} ${hidden.has(s.id) ? "hidden-room" : ""}" style="--room-color:${roomColor(s.id)}" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? s.smoothD : s.d}></path>`,
+              (s) => svg`<path class=${roomClass(s.id)} style="--room-color:${roomColor(s.id)}" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? s.smoothD : s.d}></path>`,
             )}
             <path class="walls" fill-rule=${smooth ? "evenodd" : "nonzero"} d=${smooth ? m.smoothWalls : m.walls}></path>
           `}
@@ -1026,6 +1079,7 @@ export class DreameCardMap extends LitElement {
     const view = this._view!;
     const scale = scaleOf(view, this._size[0]);
     const selOrder = new Map(this.selected.map((id, i) => [id, i + 1]));
+    const doneSet = new Set(this.completedRooms);
     const mids = new Map<number, { mid: Vec; size?: Vec }>();
     if (model.kind === "vector") for (const s of model.segments) mids.set(s.id, { mid: s.mid, size: s.size });
     else for (const r of model.rooms) mids.set(r.id, { mid: r.mid });
@@ -1041,10 +1095,11 @@ export class DreameCardMap extends LitElement {
           const rotated = this.rotation % 180 ? at.size?.[1] : at.size?.[0];
           const roomPx = rotated ? rotated * scale : 999;
           const isCurrent = room.id === this.currentRoom;
+          const isDone = !order && !isCurrent && doneSet.has(room.id);
           const showName = roomPx > 46 || isCurrent;
           const icon = room.icon && /^mdi:[a-z0-9-]+$/.test(room.icon) ? room.icon : "mdi:home-outline";
           return html`<div class="label ${showName || order ? "" : "icon-only"}" style="left:${sx}px;top:${sy}px;--room-color:${roomColor(room.id)}">
-            ${order ? html`<span class="order">${order}</span>` : isCurrent ? html`<span class="live-dot"></span>` : html`<ha-icon icon=${escapeAttr(icon)}></ha-icon>`}
+            ${order ? html`<span class="order">${order}</span>` : isCurrent ? html`<span class="live-dot"></span>` : isDone ? html`<span class="done-dot"><ha-icon icon="mdi:check"></ha-icon></span>` : html`<ha-icon icon=${escapeAttr(icon)}></ha-icon>`}
             ${showName ? html`<span class="name">${room.name}</span>` : nothing}
           </div>`;
         })

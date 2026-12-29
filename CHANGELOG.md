@@ -2,6 +2,13 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.16-frhome.1] - 2026-12-29
+
+### Features & Live Cleaning UX
+- **Live active mode & CleanGenius visibility**: displays an active CleanGenius / cleaning mode badge in the status strip AND keeps the bottom settings bar visible with locked read-only job tiles (CleanGenius, mode, suction, wetness 1-32, route) read directly from `vacuum.attributes` whenever the robot firmware locks selects during a run.
+- **Live room queue, skip current room, and add/exclude rooms or zones mid-run**: highlights queued vs excluded vs completed rooms directly on the map and bottom chip strip; tapping any room during a run pre-seeds the remaining queue to add or exclude rooms, drawing a zone or picking a spot surfaces a live green Apply / Clean button next to Pause, and a 1-tap `Skip <room>` pill skips the active room.
+- **Zero overlap on wide screens and top of map**: moves the status strip to its own full-width row below the header (so robot name, status, and all 6 menu buttons never truncate or collide) and adds `insetTop` (`48 px`) to `<frhome-dreame-card-map>` so top-left floating pills never cover room labels (plus hides pre-launch-only pills while running).
+
 ## [0.1.15-frhome.2] - 2026-12-27
 
 ### Fixes & Code Quality Audit

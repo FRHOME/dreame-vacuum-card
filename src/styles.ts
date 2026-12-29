@@ -461,8 +461,12 @@ export const cardStyles = css`
       display: none;
     }
   }
+  .map-rooms .chip.queued {
+    background: color-mix(in srgb, var(--chip-color, var(--card-accent)) 20%, color-mix(in srgb, var(--surface) 78%, transparent));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip-color, var(--card-accent)) 45%, transparent), 0 4px 14px rgba(0, 0, 0, 0.24);
+  }
   .map-rooms .chip.done {
-    opacity: 0.65;
+    opacity: 0.72;
   }
   .map-rooms .chip.done .order {
     background: var(--success-color, #30D158);
@@ -612,10 +616,38 @@ export const cardStyles = css`
     position: relative;
   }
   .quick-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.2px;
     color: var(--secondary-text-color);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .quick-lock {
+    flex: none;
+    opacity: 0.55;
+    --mdc-icon-size: 12px;
+  }
+  .quick-item.locked {
+    cursor: pointer;
+  }
+  .quick-item.locked.accent {
+    background: color-mix(in srgb, var(--card-accent) 18%, var(--surface));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--card-accent) 36%, transparent);
+  }
+  .quick-item.locked.accent .quick-label,
+  .quick-item.locked.accent .quick-static-val {
+    color: var(--card-accent);
+  }
+  .quick-static-val {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.1px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -743,6 +775,17 @@ export const cardStyles = css`
     background: var(--card-accent);
     color: #fff;
     box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.24), 0 4px 14px color-mix(in srgb, var(--card-accent) 32%, transparent);
+  }
+  .button.live-apply {
+    flex: 2 1 0;
+    background: color-mix(in srgb, var(--success-color, #30D158) 22%, var(--surface));
+    color: var(--success-color, #30D158);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--success-color, #30D158) 45%, transparent);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .button.live-apply:hover:not(:disabled) {
+      background: color-mix(in srgb, var(--success-color, #30D158) 30%, var(--surface));
+    }
   }
   @media (hover: hover) and (pointer: fine) {
     .button.primary:hover:not(:disabled) {
@@ -1819,7 +1862,7 @@ export const cardStyles = css`
     .layout {
       display: grid;
       grid-template-columns: repeat(12, minmax(0, 1fr));
-      grid-template-rows: auto auto minmax(160px, max-content);
+      grid-template-rows: auto auto auto minmax(160px, max-content);
       grid-auto-rows: auto;
       align-content: start;
       gap: 0 12px;
@@ -1829,74 +1872,70 @@ export const cardStyles = css`
       margin-top: 12px;
     }
     .layout > .tile {
-      grid-area: 1 / 1 / auto / span 3;
+      grid-area: 1 / 1 / auto / span 6;
       margin-top: 0;
     }
-    .layout:not(:has(> .status)) > .tile {
-      grid-column-end: 8;
-    }
-    .layout > .status {
-      grid-area: 1 / 4 / auto / span 4;
-      align-self: center;
-      margin-inline: -8px -12px;
-    }
     .layout > .menu {
-      grid-area: 1 / 8 / auto / -1;
+      grid-area: 1 / 7 / auto / -1;
       align-self: center;
       display: flex;
       justify-content: flex-end;
       gap: 2px;
+      margin-top: 6px;
     }
     .menu-item {
-      flex: 0 1 auto;
-      min-width: 52px;
-      padding-inline: clamp(6px, calc(1cqw - 4px), 12px);
+      flex: 0 0 auto;
+      min-width: 58px;
+      padding-inline: 8px;
     }
     .menu-item .dot {
       right: calc(50% - 16px);
     }
-    .layout > .alerts {
+    .layout > .status {
       grid-row: 2;
+      margin-top: 8px;
+    }
+    .layout > .alerts {
+      grid-row: 3;
       flex-flow: row wrap;
     }
     .alert {
       flex: 1 1 300px;
     }
     .layout > .map-wrap {
-      grid-row: 3;
-    }
-    frhome-dreame-card-map {
-      max-height: max(240px, calc(100vh - 280px));
-    }
-    .layout > .map-note {
       grid-row: 4;
     }
-    .layout > .rooms {
+    frhome-dreame-card-map {
+      max-height: max(240px, calc(100vh - 300px));
+    }
+    .layout > .map-note {
       grid-row: 5;
     }
+    .layout > .rooms {
+      grid-row: 6;
+    }
     .layout > .segmented {
-      grid-area: 6 / 1 / auto / span 7;
+      grid-area: 7 / 1 / auto / span 7;
     }
     .layout > .actions {
-      grid-area: 6 / 8 / auto / -1;
+      grid-area: 7 / 8 / auto / -1;
     }
     .layout > .tools {
-      grid-row: 7;
-    }
-    .layout > .shortcuts-strip {
       grid-row: 8;
     }
-    .layout > .quick {
+    .layout > .shortcuts-strip {
       grid-row: 9;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    }
+    .layout > .quick {
+      grid-row: 10;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     }
     .layout:not(:has(> .map-wrap)) {
       grid-template-rows: none;
     }
-    .layout:not(:has(> .tile)) > .status {
-      grid-column-start: 1;
+    .layout:not(:has(> .menu)) > .tile {
+      grid-column-end: -1;
     }
-    .layout:not(:has(> .menu)) > .status,
     .layout:not(:has(> .actions)) > .segmented {
       grid-column-end: -1;
     }

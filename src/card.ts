@@ -24,7 +24,7 @@ import { MapLoader } from "./map/loader";
 import { buildImageMap, EMPTY_FEATURES, readCarpets, readFurniture, readMapFeatures, readObstacles, type Furniture, type ImageMap, type MapFeatures, type MapModel, type Obstacle } from "./map/model";
 import { worldBox } from "./map/viewport";
 import { MAX_ZONES, roomColor, type RoomInfo } from "./map/map-view";
-import { numberInput, onKey, selectPill } from "./controls";
+import { numberInput, onKey, selectPill, wetnessBandKey } from "./controls";
 import { HAS_POPOVER, Popover } from "./popover";
 import { REMOTE_MOVES, RemoteController, type RemoteDir } from "./remote";
 import { buildDebugInfo, downloadJson } from "./debug";
@@ -93,7 +93,8 @@ const TANK_KEYS = ["sensor.clean_water_tank_status", "sensor.dirty_water_tank_st
 const PENDING_MS = 5000;
 /** One empty list for hidden layers, so the map sees the same value every render. */
 const NONE: never[] = [];
-/** Height of the band at the bottom of the map kept free for the room strip or the hint, in px. */
+/** Height of the top and bottom overlay bands kept free on the map, in px. */
+const MAP_TOP_BAND = 48;
 const MAP_BOTTOM_BAND = 48;
 const DEBOUNCE_MS = 700;
 
@@ -938,12 +939,53 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     this.requestUpdate();
   }
 
-  /** Room tap on the map or on a chip: toggles it; in "whole home" it switches to rooms. */
+  /** Active cleaning queue (room segment ids) reported by the robot while running. */
+  private _activeSegments(): number[] {
+    const v = this.vacuum;
+    if (!v || !RUNNING.has(v.state)) return [];
+    const list = v.attributes.active_segments;
+    return Array.isArray(list) ? list.map(Number).filter(Number.isFinite) : [];
+  }
+
+  /** Completed room segment ids in the current run. */
+  private _completedSegments(): number[] {
+    const v = this.vacuum;
+    if (!v || !RUNNING.has(v.state)) return [];
+    const list = v.attributes.completed_segments;
+    return Array.isArray(list) ? list.map(Number).filter(Number.isFinite) : [];
+  }
+
+  /** Remaining uncompleted rooms in the current run (active_segments minus completed_segments). */
+  private _remainingSegments(): number[] {
+    const done = new Set(this._completedSegments());
+    return this._activeSegments().filter((id) => !done.has(id));
+  }
+
+  /** Skips the room currently being cleaned by sending the remaining active segments. */
+  private _skipCurrentRoom() {
+    const v = this.vacuum;
+    if (!v || !this.res.vacuum) return;
+    const cur = Number(v.attributes.current_segment);
+    const rest = this._remainingSegments().filter((id) => id !== cur);
+    if (!rest.length) return;
+    this._call(DOMAIN, "vacuum_clean_segment", { entity_id: this.res.vacuum, segments: rest, repeats: this._repeats });
+  }
+
+  /** Room tap on the map or on a chip: toggles it; while running, pre-seeds from the active queue so rooms can be added or excluded live. */
   private _toggleRoom(id: number) {
     if (this.mode !== "rooms") {
       if (!this._modes().includes("rooms")) return;
       this._mode = "rooms";
       this._selected = [];
+    }
+    const v = this.vacuum;
+    if (v && RUNNING.has(v.state) && this._selected.length === 0) {
+      const rem = this._remainingSegments();
+      if (rem.length) {
+        this._selected = rem.includes(id) ? rem.filter((r) => r !== id) : [...rem, id];
+        this.requestUpdate();
+        return;
+      }
     }
     this._selected = this._selected.includes(id) ? this._selected.filter((r) => r !== id) : [...this._selected, id];
     this.requestUpdate();
@@ -1049,6 +1091,66 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const modeId = this.eid("select.cleaning_mode");
     const mode = modeId ? (this.value(modeId) ?? this.st(modeId)?.state) : undefined;
     return mode !== "sweeping";
+  }
+
+  /** Secondary live action when the user selects rooms, a zone or a spot while a run is already under way. */
+  private _liveRunAction(): { label: string; icon: string; run: () => void } | undefined {
+    const v = this.vacuum;
+    const entity_id = this.res.vacuum;
+    if (!v || !entity_id || !RUNNING.has(v.state)) return undefined;
+    const repeats = this._repeats;
+    const stain = this._stainCleaning && this._canStainClean() ? { water_stain_cleaning: true } : {};
+    if (this.mode === "rooms" && this._selected.length) {
+      const n = this._selected.length;
+      return {
+        label: this.t("action.update_rooms", { n }),
+        icon: "mdi:playlist-check",
+        run: () => {
+          const segments = [...this._selected];
+          this._selected = [];
+          this._call(DOMAIN, "vacuum_clean_segment", { entity_id, segments, repeats, ...stain });
+          this.requestUpdate();
+        },
+      };
+    }
+    if (this.mode === "zone" && this._zones.length) {
+      const n = this._zones.length;
+      return {
+        label: n === 1 ? this.t("action.clean_zone") : this.t("action.clean_zones", { n }),
+        icon: "mdi:selection-drag",
+        run: () => {
+          const zone = [...this._zones];
+          this._zones = [];
+          this._call(DOMAIN, "vacuum_clean_zone", { entity_id, zone, repeats, ...stain });
+          this.requestUpdate();
+        },
+      };
+    }
+    if (this.mode === "spot" && this._point) {
+      return {
+        label: this.t("action.clean_spot"),
+        icon: "mdi:target",
+        run: () => {
+          const pt = this._point!;
+          this._point = undefined;
+          this._call(DOMAIN, "vacuum_clean_spot", { entity_id, points: [pt], repeats, ...stain });
+          this.requestUpdate();
+        },
+      };
+    }
+    if (this.mode === "goto" && this._point) {
+      return {
+        label: this.t("action.go_here"),
+        icon: "mdi:map-marker-right-outline",
+        run: () => {
+          const [x, y] = this._point!;
+          this._point = undefined;
+          this._call(DOMAIN, "vacuum_goto", { entity_id, x, y });
+          this.requestUpdate();
+        },
+      };
+    }
+    return undefined;
   }
 
   /** What the big button does now: pause or resume a job, or start one for the current mode. */
@@ -1232,7 +1334,31 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </div>`;
   }
 
-  /** Chips: job progress while running, station activity, last run when idle. */
+  /** Human-readable localized label for a vacuum attribute value (used when selects are locked during a run). */
+  private _attrModeLabel(raw: unknown): string {
+    const norm = String(raw ?? "").trim().toLowerCase().replace(/\s+/g, "_");
+    if (!norm || norm === "off" || norm === "unknown" || norm === "unavailable") return "";
+    const map: Record<string, StringKey> = {
+      routine_cleaning: "schedule.cg_routine",
+      deep_cleaning: "schedule.cg_deep",
+      sweeping: "schedule.cm_sweeping",
+      mopping: "schedule.cm_mopping",
+      sweeping_and_mopping: "schedule.cm_both",
+      vacuum_and_mop: "schedule.cm_both",
+      mopping_after_sweeping: "schedule.cm_after",
+      mop_after_vacuum: "schedule.cm_after",
+      quiet: "schedule.suc_quiet",
+      silent: "schedule.suc_quiet",
+      standard: "schedule.suc_standard",
+      strong: "schedule.suc_strong",
+      turbo: "schedule.suc_turbo",
+    };
+    const key = map[norm];
+    if (key) return this.t(key);
+    return String(raw);
+  }
+
+  /** Chips: job progress while running (including active CleanGenius/mode badge), station activity, last run when idle. */
   private _status() {
     const v = this.vacuum!;
     if (!hasValue(v)) return nothing;
@@ -1246,6 +1372,19 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     };
     const running = RUNNING.has(v.state);
     if (running) {
+      const a = v.attributes;
+      if (a.cleangenius_cleaning || (typeof a.cleangenius === "string" && a.cleangenius && a.cleangenius.toLowerCase() !== "off")) {
+        const cgLevel = this._attrModeLabel(a.cleangenius);
+        const cgMode = this._attrModeLabel(a.cleangenius_mode || a.cleaning_mode);
+        chips.push(html`<button class="chip active" @click=${() => this._openSheet("cleaning")}>
+          <ha-icon icon="mdi:auto-fix"></ha-icon><span>CleanGenius${cgLevel ? ` · ${cgLevel}` : ""}${cgMode ? ` · ${cgMode}` : ""}</span>
+        </button>`);
+      } else if (a.cleaning_mode) {
+        const cm = this._attrModeLabel(a.cleaning_mode);
+        chips.push(html`<button class="chip active" @click=${() => this._openSheet("cleaning")}>
+          <ha-icon icon="mdi:tune-variant"></ha-icon><span>${cm}</span>
+        </button>`);
+      }
       const progress = this.st(this.eid("sensor.cleaning_progress"));
       if (hasValue(progress) && Number(progress.state) > 0) chip("sensor.cleaning_progress", "mdi:progress-check");
       chip("sensor.cleaned_area", "mdi:texture-box");
@@ -1297,7 +1436,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       const wb = worldBox(model.bounds, rot);
       const aspect = Math.min(1.8, Math.max(0.8, (wb.maxX - wb.minX) / Math.max(1, wb.maxY - wb.minY)));
       // Map height from its shape plus the band reserved for the bottom strip (100cqw = card width)
-      const size = cfg.map_height ? `height:${Number(cfg.map_height)}px` : `height:calc(100cqw / ${aspect.toFixed(3)} + ${MAP_BOTTOM_BAND}px)`;
+      const size = cfg.map_height ? `height:${Number(cfg.map_height)}px` : `height:calc(100cqw / ${aspect.toFixed(3)} + ${MAP_TOP_BAND + MAP_BOTTOM_BAND}px)`;
       let hint = "";
       if (mode === "zone") {
         hint = this._zones.length >= MAX_ZONES ? this.t("map.max_zones", { n: MAX_ZONES }) : this.t(this._zones.length ? "hint.zone_edit" : "hint.zone");
@@ -1317,9 +1456,12 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
             .zones=${this._zones}
             .point=${this._point}
             .extraRotation=${cfg.rotate ?? 0}
+            .insetTop=${MAP_TOP_BAND}
             .insetBottom=${MAP_BOTTOM_BAND}
             .simplifyMap=${cfg.simplify_map !== false}
             .currentRoom=${Number.isFinite(curSeg) ? curSeg : undefined}
+            .activeRooms=${this._activeSegments()}
+            .completedRooms=${this._completedSegments()}
             .showPath=${cfg.show_path !== false}
             .showRestrictions=${cfg.show_restrictions !== false}
             .showLabels=${cfg.show_room_labels !== false}
@@ -1479,16 +1621,40 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     return this._obstaclePop.render(content, "dialog", o?.type ?? this.t("obstacle.unknown"));
   }
 
-  /** Room chips for rooms mode, with the selection order; `cls` picks the on-map strip or the plain row. */
+  /** Room chips for rooms mode: shows manual pick order, or the live running queue (current / queued / completed) with 1-tap add/exclude. */
   private _roomChips(cls: string) {
     const rooms = this.rooms.filter((r) => !r.hidden);
     if (this.mode !== "rooms" || !rooms.length) return nothing;
+    const v = this.vacuum;
+    const running = !!v && RUNNING.has(v.state);
+    const editing = this._selected.length > 0;
+    const cur = running ? Number(v!.attributes.current_segment) : NaN;
+    const done = new Set(this._completedSegments());
+    const rem = this._remainingSegments();
     return html`<div class=${cls} role="group" aria-label=${this.t("mode.rooms")} @wheel=${wheelToHorizontal} @scroll=${onStripScroll}
       @pointerdown=${onStripPointerDown} @pointermove=${onStripPointerMove} @pointerup=${onStripPointerUp} @pointercancel=${onStripPointerUp}>
       ${rooms.map((r) => {
-        const i = this._selected.indexOf(r.id);
-        return html`<button class="chip" aria-pressed=${i >= 0 ? "true" : "false"} style="--chip-color:${roomColor(r.id)}" @click=${() => this._toggleRoom(r.id)}>
-          ${i >= 0 ? html`<span class="order">${i + 1}</span>` : html`<ha-icon icon=${r.icon || "mdi:home-outline"}></ha-icon>`}<span>${r.name}</span>
+        if (editing || !running) {
+          const i = this._selected.indexOf(r.id);
+          return html`<button class="chip" aria-pressed=${i >= 0 ? "true" : "false"} style="--chip-color:${roomColor(r.id)}" @click=${() => this._toggleRoom(r.id)}>
+            ${i >= 0 ? html`<span class="order">${i + 1}</span>` : html`<ha-icon icon=${r.icon || "mdi:home-outline"}></ha-icon>`}<span>${r.name}</span>
+          </button>`;
+        }
+        const isCurrent = r.id === cur;
+        const isDone = done.has(r.id);
+        const qIdx = rem.indexOf(r.id);
+        return html`<button
+          class="chip ${isDone ? "done" : ""} ${qIdx >= 0 && !isCurrent ? "queued" : ""}"
+          aria-current=${isCurrent ? "true" : nothing}
+          style="--chip-color:${roomColor(r.id)}"
+          @click=${() => this._toggleRoom(r.id)}
+        >
+          ${isDone
+            ? html`<span class="order check"><ha-icon icon="mdi:check"></ha-icon></span>`
+            : qIdx >= 0
+              ? html`<span class="order">${qIdx + 1}</span>`
+              : html`<ha-icon icon=${r.icon || "mdi:home-outline"}></ha-icon>`}
+          <span>${r.name}</span>
         </button>`;
       })}
     </div>`;
@@ -1537,20 +1703,32 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </button>`;
   }
 
-  /** Floor, schedule, passes (rooms, zone, spot) and clear selection; `cls` picks the on-map corner or the plain row. */
+  /** Floor, schedule, skip current room (when running), passes and clear selection. */
   private _targetTools(cls: string) {
+    const v = this.vacuum;
+    const running = !!v && RUNNING.has(v.state);
     const mode = this.mode;
     const targeted = mode === "rooms" || mode === "zone" || mode === "spot";
-    const hasSelection = this._selected.length || this._zones.length || this._point;
+    const hasSelection = !!(this._selected.length || this._zones.length || this._point);
+    const showPrelaunch = targeted && (!running || hasSelection);
     const floor = this._floorChip();
     const sched = this._scheduleChip();
-    if (!targeted && !hasSelection && floor === nothing && sched === nothing) return nothing;
+    const curSeg = running && v!.state === "cleaning" ? Number(v!.attributes.current_segment) : NaN;
+    const canSkip = Number.isFinite(curSeg) && this._remainingSegments().some((id) => id !== curSeg);
+    const curRoomName = canSkip ? this.rooms.find((r) => r.id === curSeg)?.name : undefined;
+    if (!showPrelaunch && !hasSelection && !canSkip && floor === nothing && sched === nothing) return nothing;
     const passes = `${this.t("action.passes")} ×${this._repeats}`;
-    const stainAvailable = targeted && this._canStainClean();
+    const stainAvailable = showPrelaunch && this._canStainClean();
     return html`<div class=${cls}>
       ${floor}
       ${sched}
-      ${targeted
+      ${canSkip && curRoomName && !hasSelection
+        ? html`<button class="chip" aria-label=${this.t("action.skip_room", { name: curRoomName })} title=${this.t("action.skip_room", { name: curRoomName })}
+            @click=${() => this._skipCurrentRoom()}>
+            <ha-icon icon="mdi:skip-next"></ha-icon><span>${this.t("action.skip_room", { name: curRoomName })}</span>
+          </button>`
+        : nothing}
+      ${showPrelaunch
         ? html`<button class="chip" aria-label=${passes} title=${passes} @click=${() => { this._repeats = (this._repeats % 3) + 1; this.requestUpdate(); }}>
             <ha-icon icon="mdi:repeat"></ha-icon><span>×${this._repeats}</span>
           </button>`
@@ -1594,13 +1772,51 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       ${this._model() ? nothing : this._targetTools("chips tools")}`;
   }
 
-  /** The cleaning settings in use right now, as compact pills. */
+  /** The cleaning settings in use right now: interactive pills when editable, plus read-only active job settings when locked during cleaning (e.g. CleanGenius). */
   private _quick() {
+    const v = this.vacuum;
+    const running = !!v && RUNNING.has(v.state);
     const hasWetNum = hasValue(this.st(this.eid("number.wetness_level")));
     const keys = hasWetNum ? QUICK.filter((k) => k !== "select.mop_pad_humidity") : QUICK;
     const items = keys.map((key) => this.eid(key)).filter((id): id is string => !!id && isUsable(this.st(id)));
     const customized = this.value(this.eid("switch.customized_cleaning") ?? "") === "on";
-    if (!items.length && !customized) return nothing;
+    const readonlyTiles: Array<{ label: string; value: string; accent?: boolean }> = [];
+    if (running && items.length === 0 && v) {
+      const a = v.attributes;
+      if (a.cleangenius_cleaning || (typeof a.cleangenius === "string" && a.cleangenius.toLowerCase() !== "off")) {
+        readonlyTiles.push({
+          label: "CleanGenius",
+          value: this._attrModeLabel(a.cleangenius) || String(a.cleangenius),
+          accent: true,
+        });
+      }
+      if (a.cleaning_mode || a.cleangenius_mode) {
+        readonlyTiles.push({
+          label: this.t("schedule.cleaning_mode"),
+          value: this._attrModeLabel(a.cleangenius_cleaning ? (a.cleangenius_mode || a.cleaning_mode) : a.cleaning_mode),
+        });
+      }
+      if (a.suction_level && String(a.cleaning_mode).toLowerCase() !== "mopping") {
+        readonlyTiles.push({
+          label: this.t("schedule.suction"),
+          value: this._attrModeLabel(a.suction_level),
+        });
+      }
+      const wet = Number(a.wetness_level);
+      if (Number.isFinite(wet) && wet >= 1 && wet <= 32 && String(a.cleaning_mode).toLowerCase() !== "sweeping") {
+        readonlyTiles.push({
+          label: this.t("schedule.wetness"),
+          value: `${this.t(wetnessBandKey(wet))} · ${wet}`,
+        });
+      }
+      if (a.cleaning_route) {
+        readonlyTiles.push({
+          label: this.t("group.route"),
+          value: this._attrModeLabel(a.cleaning_route),
+        });
+      }
+    }
+    if (!items.length && !readonlyTiles.length && !customized) return nothing;
     return html`<div class="quick">
       ${items.map((id) => {
         const st = this.st(id)!;
@@ -1608,6 +1824,13 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
         const control = id.startsWith("number.") ? numberInput(this, st, name) : selectPill(this, st, name);
         return html`<div class="quick-item"><span class="quick-label">${name}</span>${control}</div>`;
       })}
+      ${readonlyTiles.map((tile) => html`<div class="quick-item locked ${tile.accent ? "accent" : ""}" role="button" tabindex="0"
+        title=${this.t("status.locked_while_running")}
+        @click=${() => this._openSheet("cleaning")}
+        @keydown=${onKey(() => this._openSheet("cleaning"))}>
+        <span class="quick-label">${tile.label}<ha-icon class="quick-lock" icon="mdi:lock-outline"></ha-icon></span>
+        <span class="quick-static-val">${tile.value}</span>
+      </div>`)}
       ${customized
         ? html`<button class="chip quick-note" @click=${() => this._openSheet("rooms")}>
             <ha-icon icon="mdi:tune-vertical"></ha-icon><span>${this.t("rooms.customize")}</span>
@@ -1616,10 +1839,11 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </div>`;
   }
 
-  /** Big primary button and the icon buttons. */
+  /** Big primary button, optional live room/zone apply button while running, and the icon buttons. */
   private _actions() {
     const v = this.vacuum!;
     const p = this._primary();
+    const liveAction = this._liveRunAction();
     const entity_id = this.res.vacuum;
     const online = hasValue(v);
     const canStop = online && RUNNING.has(v.state);
@@ -1628,6 +1852,11 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
       <button class="button primary" ?disabled=${!p.run} @click=${() => p.run?.()}>
         <ha-icon icon=${p.icon}></ha-icon><span>${p.label}</span>
       </button>
+      ${liveAction
+        ? html`<button class="button live-apply" @click=${() => liveAction.run()}>
+            <ha-icon icon=${liveAction.icon}></ha-icon><span>${liveAction.label}</span>
+          </button>`
+        : nothing}
       ${canStop
         ? html`<button class="button icon" aria-label=${this.t("action.stop")} title=${this.t("action.stop")} @click=${() => this._call("vacuum", "stop", { entity_id })}>
             <ha-icon icon="mdi:stop"></ha-icon>
