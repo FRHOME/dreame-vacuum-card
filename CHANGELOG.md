@@ -2,6 +2,15 @@
 
 Every release of Dreame Card, newest first. Each one is also published as a [GitHub release](https://github.com/fabioscarparo/dreame-vacuum-card/releases) with the bundle attached.
 
+## [0.1.17-frhome.2] - 2026-12-29
+
+### Audit Fixes (UI & Core)
+- **Accurate header status during pause, return & mop washing**: stops `modeLine` from masking `Paused`, `Returning to dock`, or `Washing mops` in the header subtitle; shows `CleanGenius · Routine · Aspirer & laver` when actively cleaning and `<state> · CleanGenius` when paused/washing/returning.
+- **Full-width wetness slider on phones**: makes `.quick-item:has(.slider)` span both columns below `560 px` so the 1–32 wetness slider gets ~240 px of draggable width instead of a cramped 54 px.
+- **Mode-scoped selection state**: prevents a zone or point drawn in another mode from leaking `×1` / Stains / Clear pills when switching back to `Rooms` mode.
+- **Overflow protection on live telemetry bar**: keeps progress/area/time metrics unclipped on narrow phones even for long room names (e.g. `Chambre à coucher principale`), and refreshes chip strip scroll fades on resize/orientation change.
+- **Visual editor & Tile feature fixes**: auto-fills `device_id` from `entity` when opening the visual editor on entity-configured cards, and fixes the broken `.action.pressed` highlight in `DreameStationFeature`.
+
 ## [0.1.17-frhome.1] - 2026-12-29
 
 ### Responsive UX Overhaul (Phone, Tablet & Desktop)

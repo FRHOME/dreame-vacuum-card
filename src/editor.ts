@@ -5,7 +5,7 @@
 // filtered to the dreame_vacuum integration: no entity ids to type. Options
 // equal to their default are left out of the YAML to keep it short.
 
-import { DOMAIN } from "./entities";
+import { DOMAIN, findDeviceId } from "./entities";
 import { t } from "./localize";
 import { ALL_MODES, type CardConfig, type HomeAssistant, type Section } from "./types";
 
@@ -105,7 +105,13 @@ export class DreameCardEditor extends HTMLElement {
     }
     const hass = this._hass;
     this._form.hass = hass;
-    this._form.data = { ...DEFAULTS, modes: ALL_MODES, ...this._config, rotate: String(this._config.rotate ?? 0) };
+    this._form.data = {
+      ...DEFAULTS,
+      modes: ALL_MODES,
+      ...this._config,
+      device_id: this._config.device_id ?? findDeviceId(hass, this._config),
+      rotate: String(this._config.rotate ?? 0),
+    };
     this._form.schema = schema(hass);
     this._form.computeLabel = (s: { name: string }) => t(hass, `editor.${s.name}` as any);
   }
@@ -113,6 +119,7 @@ export class DreameCardEditor extends HTMLElement {
   /** Cleans the form value (types, defaults, empty values) and sends it to the dashboard. */
   private _changed(value: Record<string, any>) {
     const config: Record<string, any> = { ...value };
+    if (config.device_id) delete config.entity;
     if (config.rotate !== undefined) config.rotate = Number(config.rotate) || 0;
     if (config.map_height !== undefined) config.map_height = Number(config.map_height) || 0;
     if (Array.isArray(config.modes) && ALL_MODES.every((m) => config.modes.includes(m)) && config.modes.length === ALL_MODES.length) delete config.modes;

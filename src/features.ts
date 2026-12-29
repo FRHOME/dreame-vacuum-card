@@ -521,11 +521,8 @@ export class DreameStationFeature extends DreameFeature {
         --mdc-icon-size: 22px;
       }
       .action.pressed {
-        color: var(--text-primary-color, #fff);
-      }
-      .action.pressed::before {
         background: var(--accent);
-        opacity: 1;
+        color: #fff;
       }
     `,
   ];

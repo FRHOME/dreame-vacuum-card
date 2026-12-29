@@ -358,11 +358,10 @@ export const cardStyles = css`
     overflow: hidden;
   }
   .live-metrics {
+    flex: none;
     display: flex;
     align-items: center;
     gap: 6px;
-    min-width: 0;
-    overflow: hidden;
   }
   .live-stat {
     font-size: 13px;
@@ -372,6 +371,11 @@ export const cardStyles = css`
     color: var(--primary-text-color);
     padding: 4px 2px;
     border-radius: 6px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .live-stat:hover {
+      background: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+    }
   }
   .live-stat.accent {
     color: var(--card-accent);
@@ -385,6 +389,7 @@ export const cardStyles = css`
   .live-room {
     flex: 0 1 auto;
     min-width: 0;
+    max-width: 48%;
     display: inline-flex;
     align-items: center;
     gap: 6px;
@@ -756,6 +761,11 @@ export const cardStyles = css`
     background: var(--fill);
     overflow: hidden;
     transition: background 150ms ease;
+  }
+  @container (max-width: 559px) {
+    .quick-item:has(.slider) {
+      grid-column: 1 / -1;
+    }
   }
   @media (hover: hover) and (pointer: fine) {
     .quick-item:hover {

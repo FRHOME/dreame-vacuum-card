@@ -345,6 +345,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
    * layout (see styles.ts). Measured, because the header above can be hidden (kiosk mode).
    */
   private _measureScreen = () => {
+    this.renderRoot?.querySelectorAll(".map-rooms, .shortcuts-strip").forEach(updateFade);
     if (this.layout !== "panel") return;
     const height = Math.round(window.innerHeight - this.getBoundingClientRect().top - window.scrollY);
     this.style.setProperty("--screen-height", `${height}px`);
@@ -1278,7 +1279,12 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     const baseState = hasValue(detail) ? this.fmt(detail) : hasValue(status) ? this.fmt(status) : this.fmt(v);
     const modeLine = running ? this._runningModeLine(v) : undefined;
     const isCG = running && !!(v.attributes.cleangenius_cleaning || (typeof v.attributes.cleangenius === "string" && v.attributes.cleangenius.toLowerCase() !== "off"));
-    const subtitle = modeLine || baseState;
+    const activelyCleaning = v.state === "cleaning" && !v.attributes.washing && !v.attributes.drying && !v.attributes.returning_to_wash && vs !== "washing" && vs !== "washing_paused" && vs !== "drying";
+    const subtitle = activelyCleaning && modeLine
+      ? modeLine
+      : running && isCG
+        ? `${baseState} · CleanGenius`
+        : baseState;
     const name = this._config!.name || this.res.deviceName || String(v.attributes.friendly_name ?? "");
     const battery = this.st(this.eid("sensor.battery_level"));
     const level = hasValue(battery) ? Number(battery.state) : Number(v.attributes.battery_level ?? v.attributes.battery);
@@ -1755,11 +1761,22 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
     </button>`;
   }
 
+  /** True when the user has picked at least one target for the active mode. */
+  private _hasSelection(): boolean {
+    switch (this.mode) {
+      case "rooms": return this._selected.length > 0;
+      case "zone": return this._zones.length > 0;
+      case "spot":
+      case "goto": return !!this._point;
+      default: return false;
+    }
+  }
+
   /** Top bar of the map card (outside the floor plan): floor selector, schedule and live skip-room button. */
   private _mapHead() {
     const v = this.vacuum;
     const running = !!v && RUNNING.has(v.state);
-    const hasSelection = !!(this._selected.length || this._zones.length || this._point);
+    const hasSelection = this._hasSelection();
     const floor = this._floorChip();
     const sched = this._scheduleChip();
     const curSeg = running && v!.state === "cleaning" ? Number(v!.attributes.current_segment) : NaN;
@@ -1784,8 +1801,7 @@ export class DreameCard extends LitElement implements SheetHost, ScheduleHost {
 
   /** Contextual selection tools (passes, stain cleaning, clear) shown only when the user picks rooms, a zone or a point. */
   private _selectionTools(cls: string) {
-    const hasSelection = !!(this._selected.length || this._zones.length || this._point);
-    if (!hasSelection) return nothing;
+    if (!this._hasSelection()) return nothing;
     const mode = this.mode;
     const targeted = mode === "rooms" || mode === "zone" || mode === "spot";
     const passes = `${this.t("action.passes")} ×${this._repeats}`;
